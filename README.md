@@ -130,10 +130,11 @@ Finpro MTS LEC/
 ### A. Menyiapkan PostgreSQL (Docker)
 
 ```powershell
-docker run -d --name ecoloop-postgres `
-  -e POSTGRES_DB=ecoloop -e POSTGRES_USER=ecoloop -e POSTGRES_PASSWORD=<password-lokal> `
-  -p 5432:5432 postgres:16-alpine
+Copy-Item .env.example .env   # lalu isi DB_PASSWORD di .env (file ini tidak ikut di-commit)
+docker compose up -d --wait   # container ecoloop-postgres, status "healthy"
 ```
+
+Data disimpan di volume Docker `ecoloop-pgdata`, jadi tetap ada walau container dihapus atau dibuat ulang (`docker compose down` lalu `up`). Container ikut menyala lagi saat Docker Desktop restart. Port 5432 hanya dibuka untuk `localhost`. Pakai nilai `DB_USER` dan `DB_PASSWORD` yang sama di langkah B.
 
 Flyway membuat seluruh tabel otomatis saat backend pertama kali dijalankan. Untuk langsung memakai data contoh, import dump (lihat bagian C).
 
