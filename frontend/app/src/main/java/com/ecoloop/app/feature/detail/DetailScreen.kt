@@ -27,11 +27,11 @@ import androidx.compose.material3.IconButton
 import androidx.compose.material3.LinearProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
-import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -42,7 +42,6 @@ import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ecoloop.app.data.remote.dto.ListingDto
 import com.ecoloop.app.ui.UiState
 import com.ecoloop.app.ui.components.CollectMessages
-import com.ecoloop.app.ui.components.EcoPrimaryButton
 import com.ecoloop.app.ui.components.ErrorPanel
 import com.ecoloop.app.ui.components.ListingCover
 import com.ecoloop.app.ui.components.SkeletonLine
@@ -55,10 +54,11 @@ import com.ecoloop.app.ui.formatRupiah
 @Composable
 fun DetailScreen(
     onBack: () -> Unit,
-    onBuy: (listingId: String) -> Unit,
+    onCheckout: () -> Unit,
     viewModel: DetailViewModel = viewModel(factory = DetailViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    LaunchedEffect(viewModel) { viewModel.goToCheckout.collect { onCheckout() } }
     CollectMessages(viewModel.messages)
 
     Scaffold(
@@ -76,10 +76,11 @@ fun DetailScreen(
         bottomBar = {
             val listing = (state.listing as? UiState.Success)?.data
             if (listing != null) {
-                BuyBar(
+                PurchaseBar(
                     listing = listing,
                     isOwnListing = state.isOwnListing,
-                    onBuy = { onBuy(listing.id) },
+                    onAddToCart = { viewModel.openQuantity(QuantityMode.ADD_TO_CART) },
+                    onBuyNow = { viewModel.openQuantity(QuantityMode.BUY_NOW) },
                 )
             }
         },
@@ -100,6 +101,19 @@ fun DetailScreen(
                 is UiState.Success -> DetailContent(listing.data)
             }
         }
+    }
+
+    val listing = (state.listing as? UiState.Success)?.data
+    val prompt = state.quantity
+    if (listing != null && prompt != null) {
+        QuantityDialog(
+            listing = listing,
+            prompt = prompt,
+            error = state.quantityError,
+            onInput = viewModel::onQuantityInput,
+            onConfirm = viewModel::confirmQuantity,
+            onDismiss = viewModel::dismissQuantity,
+        )
     }
 }
 
@@ -221,20 +235,6 @@ private fun SupplierCard(name: String, district: String, modifier: Modifier = Mo
 
 private fun initials(name: String): String =
     name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }.ifEmpty { "E" }
-
-@Composable
-private fun BuyBar(listing: ListingDto, isOwnListing: Boolean, onBuy: () -> Unit) {
-    Surface(shadowElevation = 8.dp, color = MaterialTheme.colorScheme.surface) {
-        Box(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
-            when {
-                isOwnListing -> EcoPrimaryButton(text = "Ini listing milikmu", onClick = {}, enabled = false)
-                listing.availableKg <= 0.0 || listing.status != "ACTIVE" ->
-                    EcoPrimaryButton(text = "Stok habis", onClick = {}, enabled = false)
-                else -> EcoPrimaryButton(text = "Beli", onClick = onBuy)
-            }
-        }
-    }
-}
 
 @Composable
 private fun DetailSkeleton() {

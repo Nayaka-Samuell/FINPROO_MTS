@@ -74,35 +74,64 @@ object DecimalSerializer : KSerializer<BigDecimal> {
     val supplierName: String = "Penyedia"
 )
 @Serializable data class ListingPage(val items: List<ListingDto>, val page: Int, val limit: Int, val total: Long)
-@Serializable data class QuoteRequest(val listingId: String, val kg: BigDecimal, val method: String)
-@Serializable data class QuoteDto(
+@Serializable data class CartItemPut(val kg: BigDecimal)
+@Serializable data class CartItemDto(
     val listingId: String,
-    val method: String,
+    val title: String,
+    val categoryId: String,
+    val categoryName: String,
     val kg: BigDecimal,
     val pricePerKg: Long,
+    val subtotal: Long,
+    val availableKg: BigDecimal,
+    val minOrderKg: BigDecimal,
+    val allowShip: Boolean,
+    val allowMeetup: Boolean,
+    /** INSUFFICIENT_STOCK, BELOW_MIN_ORDER or LISTING_INACTIVE; null when the item can be checked out. */
+    val problem: String?
+)
+@Serializable data class CartSellerDto(val sellerId: String, val sellerName: String, val sellerDistrict: String, val items: List<CartItemDto>)
+@Serializable data class CartDto(val sellers: List<CartSellerDto>, val itemCount: Int)
+
+@Serializable data class CheckoutLine(val listingId: String, val kg: BigDecimal)
+/** [methods] maps sellerId to SHIP or MEETUP. */
+@Serializable data class CheckoutRequest(val items: List<CheckoutLine>, val methods: Map<String, String>, val shipAddress: String? = null)
+@Serializable data class QuoteItemDto(val listingId: String, val title: String, val kg: BigDecimal, val pricePerKg: Long, val subtotal: Long)
+@Serializable data class OrderQuoteDto(
+    val sellerId: String,
+    val sellerName: String,
+    val sellerDistrict: String,
+    val method: String,
+    val items: List<QuoteItemDto>,
+    val totalKg: BigDecimal,
     val subtotal: Long,
     val serviceFee: Long,
     val shippingFee: Long,
     val total: Long,
     /** SAME_DISTRICT, SAME_REGION or CROSS_REGION; null for meetups. */
-    val shippingRoute: String?,
-    val sellerDistrict: String,
-    val buyerDistrict: String
+    val shippingRoute: String?
 )
-@Serializable data class OrderCreate(val listingId: String, val kg: BigDecimal, val method: String, val shipAddress: String? = null)
-@Serializable data class OrderDto(
+@Serializable data class CheckoutQuoteDto(val orders: List<OrderQuoteDto>, val buyerDistrict: String, val total: Long)
+
+@Serializable data class OrderItemDto(
     val id: String,
     val listingId: String,
-    val listingTitle: String,
-    val categoryId: String,
-    val categoryName: String,
+    val title: String,
+    val kg: BigDecimal,
+    val pricePerKg: Long,
+    val subtotal: Long,
+    val actualKg: BigDecimal?
+)
+@Serializable data class OrderDto(
+    val id: String,
+    val checkoutId: String,
     val buyerId: String,
     val buyerName: String,
     val sellerId: String,
     val sellerName: String,
     val method: String,
-    val kg: BigDecimal,
-    val pricePerKg: Long,
+    val items: List<OrderItemDto>,
+    val totalKg: BigDecimal,
     val subtotal: Long,
     val serviceFee: Long,
     val shippingFee: Long,
@@ -112,10 +141,29 @@ object DecimalSerializer : KSerializer<BigDecimal> {
     val buyerDistrict: String,
     val sellerDistrict: String,
     val status: String,
+    val fundStatus: String,
     val paymentDeadline: String,
     val createdAt: String,
-    val updatedAt: String
+    val confirmedAt: String? = null,
+    /** BUYER_CANCELLED, SELLER_REJECTED, SELLER_CANCELLED, CONFIRM_TIMEOUT or FULFIL_TIMEOUT. */
+    val cancelReason: String? = null,
+    /** Total simulated refund for this order, 0 when nothing was refunded. */
+    val refundedAmount: Long = 0
 )
+@Serializable data class CheckoutDto(
+    val id: String,
+    val status: String,
+    val total: Long,
+    val shipAddress: String?,
+    val paymentDeadline: String,
+    val paidAt: String?,
+    val createdAt: String,
+    val orders: List<OrderDto>
+)
+/** [simulateOutcome] is SUCCESS or FAILED; the amount always comes from the server. */
+@Serializable data class PayRequest(val method: String, val simulateOutcome: String)
+@Serializable data class PaymentDto(val reference: String, val method: String, val status: String, val amount: Long, val createdAt: String)
+@Serializable data class PayResultDto(val checkout: CheckoutDto, val payment: PaymentDto?)
 @Serializable data class ReservationCreate(val listingId: String, val requestedKg: BigDecimal)
 @Serializable data class ReservationDto(
     val id: String,

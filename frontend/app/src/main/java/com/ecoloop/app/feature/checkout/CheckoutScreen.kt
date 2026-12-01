@@ -15,7 +15,6 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Home
-import androidx.compose.material.icons.filled.Scale
 import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
@@ -36,19 +35,20 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
-import com.ecoloop.app.data.remote.dto.ListingDto
-import com.ecoloop.app.data.remote.dto.OrderDto
-import com.ecoloop.app.data.remote.dto.QuoteDto
+import com.ecoloop.app.data.remote.dto.CheckoutDto
+import com.ecoloop.app.data.remote.dto.OrderQuoteDto
 import com.ecoloop.app.ui.UiState
 import com.ecoloop.app.ui.components.CollectMessages
+import com.ecoloop.app.ui.components.EcoEmptyState
 import com.ecoloop.app.ui.components.EcoField
 import com.ecoloop.app.ui.components.EcoPrimaryButton
 import com.ecoloop.app.ui.components.ErrorPanel
 import com.ecoloop.app.ui.components.PriceBreakdown
+import com.ecoloop.app.ui.components.PriceLine
+import com.ecoloop.app.ui.components.PriceRow
 import com.ecoloop.app.ui.components.SkeletonLine
 import com.ecoloop.app.ui.formatDateTime
 import com.ecoloop.app.ui.formatKg
@@ -58,7 +58,8 @@ import com.ecoloop.app.ui.formatRupiah
 @Composable
 fun CheckoutScreen(
     onBack: () -> Unit,
-    onDone: () -> Unit,
+    onPayNow: (checkoutId: String) -> Unit,
+    onLater: () -> Unit,
     viewModel: CheckoutViewModel = viewModel(factory = CheckoutViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -69,15 +70,13 @@ fun CheckoutScreen(
             TopAppBar(
                 title = { Text("Checkout") },
                 navigationIcon = {
-                    IconButton(onClick = onBack) {
-                        Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
-                    }
+                    IconButton(onClick = onBack) { Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali") }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(containerColor = MaterialTheme.colorScheme.background),
             )
         },
         bottomBar = {
-            if (state.listing is UiState.Success) {
+            if (!state.isEmpty) {
                 Surface(shadowElevation = 8.dp, color = MaterialTheme.colorScheme.surface) {
                     Box(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
                         val total = (state.quote as? UiState.Success)?.data?.total
@@ -94,41 +93,38 @@ fun CheckoutScreen(
         containerColor = MaterialTheme.colorScheme.background,
     ) { padding ->
         Box(Modifier.fillMaxSize().padding(padding)) {
-            when (val listing = state.listing) {
-                UiState.Loading -> CheckoutSkeleton()
-                is UiState.Error -> ErrorPanel(listing.message, onRetry = viewModel::loadListing, modifier = Modifier.padding(18.dp))
-                is UiState.Success -> CheckoutForm(state, listing.data, viewModel)
+            if (state.isEmpty) {
+                EcoEmptyState(
+                    title = "Belum ada barang",
+                    message = "Pilih barang dari keranjang atau tekan \"Beli sekarang\" di halaman material.",
+                    actionText = "Kembali",
+                    onAction = onBack,
+                )
+            } else {
+                CheckoutForm(state, viewModel)
             }
         }
     }
 
-    state.placedOrder?.let { OrderPlacedDialog(it, onDone) }
+    state.placed?.let { PlacedDialog(it, onPayNow = { onPayNow(it.id) }, onLater = onLater) }
 }
 
 @Composable
-private fun CheckoutForm(state: CheckoutUiState, listing: ListingDto, viewModel: CheckoutViewModel) {
+private fun CheckoutForm(state: CheckoutUiState, viewModel: CheckoutViewModel) {
+    val quote = (state.quote as? UiState.Success)?.data
     Column(
-        Modifier
-            .fillMaxSize()
-            .verticalScroll(rememberScrollState())
-            .padding(horizontal = 18.dp, vertical = 8.dp),
+        Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(horizontal = 18.dp, vertical = 8.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp),
     ) {
-        ListingSummary(listing)
-
-        EcoField(
-            value = state.kg,
-            onValueChange = viewModel::onKgChange,
-            label = "Jumlah (kg)",
-            leadingIcon = Icons.Filled.Scale,
-            keyboardType = KeyboardType.Decimal,
-            error = state.kgError.takeIf { state.showErrors || state.kg.isNotEmpty() },
-            supportingText = "Minimal ${formatKg(listing.minOrderKg)} · stok ${formatKg(listing.availableKg)}",
-        )
-
-        MethodSelector(listing, state.method, viewModel::onMethodChange)
-
-        if (state.method == CheckoutMethod.SHIP) {
+        state.sellers.forEach { seller ->
+            SellerCard(
+                seller = seller,
+                method = state.methods[seller.sellerId],
+                order = quote?.orders?.firstOrNull { it.sellerId == seller.sellerId },
+                onMethodChange = { viewModel.onMethodChange(seller.sellerId, it) },
+            )
+        }
+        if (state.needsAddress) {
             EcoField(
                 value = state.address,
                 onValueChange = viewModel::onAddressChange,
@@ -138,14 +134,17 @@ private fun CheckoutForm(state: CheckoutUiState, listing: ListingDto, viewModel:
                 minLines = 2,
                 imeAction = ImeAction.Default,
                 error = state.addressError.takeIf { state.showErrors || state.address.isNotEmpty() },
-                supportingText = "Hanya terlihat oleh penjual pesanan ini",
+                supportingText = "Dipakai untuk semua pesanan yang dikirim; hanya terlihat oleh penjualnya",
             )
         }
-
-        QuoteSection(state.quote, viewModel::retryQuote)
-
+        when (val result = state.quote) {
+            UiState.Loading -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) { SkeletonLine(0.5f); SkeletonLine(1f) }
+            is UiState.Error -> ErrorPanel(result.message, onRetry = viewModel::retryQuote)
+            is UiState.Success -> PriceRow("Total semua pesanan", result.data.total, MaterialTheme.typography.titleMedium)
+            null -> Unit
+        }
         Text(
-            "Pembayaran (simulasi) dilakukan setelah pesanan dibuat. Stok ditahan 30 menit untukmu.",
+            "Satu pembayaran (simulasi) untuk semua pesanan. Stok ditahan 30 menit setelah pesanan dibuat.",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.padding(bottom = 16.dp),
@@ -154,118 +153,80 @@ private fun CheckoutForm(state: CheckoutUiState, listing: ListingDto, viewModel:
 }
 
 @Composable
-private fun ListingSummary(listing: ListingDto) {
+private fun SellerCard(seller: SellerDraft, method: CheckoutMethod?, order: OrderQuoteDto?, onMethodChange: (CheckoutMethod) -> Unit) {
     Card(
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = MaterialTheme.shapes.medium,
     ) {
-        Column(Modifier.padding(16.dp)) {
-            Text(listing.title, style = MaterialTheme.typography.titleMedium)
-            Text(
-                "${formatRupiah(listing.pricePerKg)}/kg · ${listing.supplierName ?: "Penjual"} · ${listing.district}",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onSurfaceVariant,
-                modifier = Modifier.padding(top = 4.dp),
-            )
+        Column(Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(8.dp)) {
+            Text(seller.sellerName, style = MaterialTheme.typography.titleMedium)
+            seller.lines.forEach { line ->
+                Text("${line.title} · ${formatKg(line.kg.toDouble())}", style = MaterialTheme.typography.bodyMedium)
+            }
+            if (seller.allowed.isEmpty()) {
+                Text(
+                    "Barang dari penjual ini tidak punya cara transaksi yang sama. Keluarkan salah satu barang dari keranjang.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            } else {
+                MethodOptions(seller.allowed, method, onMethodChange)
+            }
+            if (order != null) {
+                PriceBreakdown(
+                    items = order.items.map { PriceLine("${it.title} (${formatKg(it.kg)} × ${formatRupiah(it.pricePerKg)})", it.subtotal) },
+                    shipping = PriceLine("Ongkir ${shippingRouteLabel(order.shippingRoute)} (${formatKg(order.totalKg)})", order.shippingFee)
+                        .takeIf { order.method == CheckoutMethod.SHIP.apiValue },
+                    serviceFee = order.serviceFee,
+                    total = order.total,
+                    totalLabel = "Total penjual ini",
+                )
+            }
         }
     }
 }
 
 @Composable
-private fun MethodSelector(listing: ListingDto, selected: CheckoutMethod, onSelect: (CheckoutMethod) -> Unit) {
+private fun MethodOptions(allowed: Set<CheckoutMethod>, selected: CheckoutMethod?, onSelect: (CheckoutMethod) -> Unit) {
     Column(Modifier.selectableGroup()) {
-        Text("Cara transaksi", style = MaterialTheme.typography.titleSmall)
         CheckoutMethod.entries.forEach { method ->
-            val allowed = if (method == CheckoutMethod.SHIP) listing.allowShip else listing.allowMeetup
+            val enabled = method in allowed
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier
                     .fillMaxWidth()
                     .heightIn(min = 48.dp)
-                    .selectable(
-                        selected = method == selected,
-                        enabled = allowed,
-                        role = Role.RadioButton,
-                        onClick = { onSelect(method) },
-                    ),
+                    .selectable(selected = method == selected, enabled = enabled, role = Role.RadioButton, onClick = { onSelect(method) }),
             ) {
-                RadioButton(selected = method == selected, onClick = null, enabled = allowed)
-                Column(Modifier.padding(start = 8.dp)) {
-                    Text(
-                        method.label,
-                        style = MaterialTheme.typography.bodyLarge,
-                        color = if (allowed) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
-                    if (!allowed) {
-                        Text(
-                            "Penjual tidak menerima cara ini",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        )
-                    }
-                }
+                RadioButton(selected = method == selected, onClick = null, enabled = enabled)
+                Text(
+                    if (enabled) method.label else "${method.label} · tidak tersedia",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = if (enabled) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 8.dp),
+                )
             }
         }
     }
 }
 
 @Composable
-private fun QuoteSection(quote: UiState<QuoteDto>?, onRetry: () -> Unit) {
-    when (quote) {
-        null -> Text(
-            "Isi jumlah yang valid untuk melihat rincian biaya.",
-            style = MaterialTheme.typography.bodyMedium,
-            color = MaterialTheme.colorScheme.onSurfaceVariant,
-        )
-        UiState.Loading -> Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-            SkeletonLine(0.4f)
-            SkeletonLine(1f)
-            SkeletonLine(1f)
-            SkeletonLine(0.6f)
-        }
-        is UiState.Error -> ErrorPanel(quote.message, onRetry = onRetry)
-        is UiState.Success -> {
-            val data = quote.data
-            PriceBreakdown(
-                kg = data.kg,
-                pricePerKg = data.pricePerKg,
-                subtotal = data.subtotal,
-                shippingFee = data.shippingFee.takeIf { data.method == CheckoutMethod.SHIP.apiValue },
-                shippingLabel = "${shippingRouteLabel(data.shippingRoute)} (${data.sellerDistrict} → ${data.buyerDistrict})",
-                serviceFee = data.serviceFee,
-                total = data.total,
-            )
-        }
-    }
-}
-
-@Composable
-private fun OrderPlacedDialog(order: OrderDto, onDone: () -> Unit) {
+private fun PlacedDialog(checkout: CheckoutDto, onPayNow: () -> Unit, onLater: () -> Unit) {
     AlertDialog(
         onDismissRequest = {},
         title = { Text("Pesanan dibuat") },
         text = {
             Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text("${order.listingTitle} · ${formatKg(order.kg)}", style = MaterialTheme.typography.bodyMedium)
-                Text("Total ${formatRupiah(order.total)}", style = MaterialTheme.typography.titleMedium)
+                Text("${checkout.orders.size} pesanan · total ${formatRupiah(checkout.total)}", style = MaterialTheme.typography.titleMedium)
                 Text(
-                    "Bayar sebelum ${formatDateTime(order.paymentDeadline)}. Pembayaran simulasi menyusul di versi berikutnya.",
+                    "Bayar sebelum ${formatDateTime(checkout.paymentDeadline)}, kalau tidak stok dilepas lagi.",
                     style = MaterialTheme.typography.bodyMedium,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
         },
-        confirmButton = { TextButton(onClick = onDone) { Text("Kembali ke Beranda") } },
+        confirmButton = { TextButton(onClick = onPayNow) { Text("Bayar sekarang") } },
+        dismissButton = { TextButton(onClick = onLater) { Text("Nanti") } },
     )
-}
-
-@Composable
-private fun CheckoutSkeleton() {
-    Column(Modifier.padding(18.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
-        SkeletonLine(1f, 64.dp)
-        SkeletonLine(1f, 56.dp)
-        SkeletonLine(0.5f)
-        SkeletonLine(1f, 120.dp)
-    }
 }

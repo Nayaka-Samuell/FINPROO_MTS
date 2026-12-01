@@ -1,5 +1,6 @@
 package com.ecoloop
 
+import com.ecoloop.payments.SimulatedPaymentGateway
 import com.ecoloop.plugins.*
 import com.ecoloop.repositories.ExposedEcoRepository
 import com.ecoloop.routes.configureRoutes
@@ -7,6 +8,10 @@ import com.ecoloop.services.*
 import io.ktor.server.application.*
 import io.ktor.server.engine.*
 import io.ktor.server.netty.*
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
 
 fun main() {
     val port = System.getenv("PORT")?.toIntOrNull() ?: 8080
@@ -18,5 +23,35 @@ fun Application.module(env: Map<String, String> = System.getenv()) {
     monitor.subscribe(ApplicationStopped) { database.close() }
     val repository = ExposedEcoRepository(database.database)
     configureHttp(jwt, repository, env)
-    configureRoutes(AuthService(repository, jwt), CatalogService(repository), ReservationService(repository), PricingService(repository), OrderService(repository))
+    val gateway = SimulatedPaymentGateway()
+    val checkouts = CheckoutService(repository, gateway)
+    val fulfilment = FulfilmentService(repository, gateway)
+    configureRoutes(
+        AuthService(repository, jwt), CatalogService(repository), ReservationService(repository),
+        CartService(repository), checkouts, fulfilment,
+    )
+    if (env["SCHEDULER"] != "off") startScheduler(checkouts, fulfilment)
 }
+
+/**
+ * Enforces payment, confirmation and fulfilment deadlines every 30 seconds (ADR-015). Each run is
+ * idempotent, so restarts and overlapping runs are safe. Cancelled with the application.
+ */
+private fun Application.startScheduler(checkouts: CheckoutService, fulfilment: FulfilmentService) {
+    launch {
+        while (isActive) {
+            delay(SCHEDULER_INTERVAL_MS)
+            try {
+                checkouts.expireOverdue()
+                fulfilment.cancelOverdue()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                // Log the type only: messages may carry SQL details.
+                log.error("Scheduler run failed: {}", e.javaClass.simpleName)
+            }
+        }
+    }
+}
+
+private const val SCHEDULER_INTERVAL_MS = 30_000L

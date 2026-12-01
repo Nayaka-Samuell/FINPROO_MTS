@@ -43,13 +43,30 @@ object Reservations : UUIDTable("reservations") {
     val createdAt = long("created_at")
     val updatedAt = long("updated_at")
 }
-object Orders : UUIDTable("orders") {
+object CartItems : UUIDTable("cart_items") {
+    val buyerId = reference("buyer_id", Users)
     val listingId = reference("listing_id", Listings)
+    val kg = decimal("kg", 10, 2)
+    val createdAt = long("created_at")
+    val updatedAt = long("updated_at")
+}
+object Checkouts : UUIDTable("checkouts") {
+    val buyerId = reference("buyer_id", Users)
+    val status = varchar("status", 20)
+    val total = long("total")
+    val shipAddress = varchar("ship_address", 300).nullable()
+    val idempotencyKey = varchar("idempotency_key", 64)
+    val paymentDeadline = long("payment_deadline")
+    val paidAt = long("paid_at").nullable()
+    val createdAt = long("created_at")
+    val updatedAt = long("updated_at")
+}
+object Orders : UUIDTable("orders") {
+    val checkoutId = reference("checkout_id", Checkouts)
     val buyerId = reference("buyer_id", Users)
     val sellerId = reference("seller_id", Users)
     val method = varchar("method", 10)
-    val kg = decimal("kg", 10, 2)
-    val pricePerKg = long("price_per_kg")
+    val totalKg = decimal("total_kg", 10, 2)
     val subtotal = long("subtotal")
     val serviceFee = long("service_fee")
     val shippingFee = long("shipping_fee")
@@ -59,10 +76,43 @@ object Orders : UUIDTable("orders") {
     val buyerDistrict = varchar("buyer_district", 80)
     val sellerDistrict = varchar("seller_district", 80)
     val status = varchar("status", 20)
-    val idempotencyKey = varchar("idempotency_key", 64)
-    val paymentDeadline = long("payment_deadline")
+    val fundStatus = varchar("fund_status", 20)
+    val confirmedAt = long("confirmed_at").nullable()
+    val cancelReason = varchar("cancel_reason", 30).nullable()
     val createdAt = long("created_at")
     val updatedAt = long("updated_at")
+}
+object Refunds : UUIDTable("refunds") {
+    val orderId = reference("order_id", Orders)
+    val amount = long("amount")
+    val reason = varchar("reason", 30)
+    val reference = varchar("reference", 40)
+    val createdAt = long("created_at")
+}
+object OrderItems : UUIDTable("order_items") {
+    val orderId = reference("order_id", Orders)
+    val listingId = reference("listing_id", Listings)
+    val title = varchar("title", 160)
+    val kg = decimal("kg", 10, 2)
+    val pricePerKg = long("price_per_kg")
+    val subtotal = long("subtotal")
+    val actualKg = decimal("actual_kg", 10, 2).nullable()
+}
+object Payments : UUIDTable("payments") {
+    val checkoutId = reference("checkout_id", Checkouts)
+    val attemptNo = integer("attempt_no")
+    val method = varchar("method", 10)
+    val amount = long("amount")
+    val status = varchar("status", 10)
+    val reference = varchar("reference", 40)
+    val createdAt = long("created_at")
+}
+object LedgerEntries : UUIDTable("ledger_entries") {
+    val orderId = reference("order_id", Orders)
+    val account = varchar("account", 24)
+    val userId = reference("user_id", Users).nullable()
+    val amount = long("amount")
+    val createdAt = long("created_at")
 }
 object HandoverTokens : UUIDTable("handover_tokens") {
     val reservationId = reference("reservation_id", Reservations).uniqueIndex()

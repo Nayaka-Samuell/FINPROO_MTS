@@ -8,10 +8,6 @@ import com.ecoloop.app.data.remote.dto.ImpactDto
 import com.ecoloop.app.data.remote.dto.ListingCreateRequest
 import com.ecoloop.app.data.remote.dto.ListingDto
 import com.ecoloop.app.data.remote.dto.LoginRequest
-import com.ecoloop.app.data.remote.dto.OrderCreateRequest
-import com.ecoloop.app.data.remote.dto.OrderDto
-import com.ecoloop.app.data.remote.dto.QuoteDto
-import com.ecoloop.app.data.remote.dto.QuoteRequest
 import com.ecoloop.app.data.remote.dto.RegisterRequest
 import com.ecoloop.app.data.remote.dto.ReservationDto
 import com.ecoloop.app.data.remote.dto.ReservationRequest
@@ -91,20 +87,6 @@ class CatalogRepository(
 
     suspend fun create(body: ListingCreateRequest): ListingDto =
         api.createListing(body).data.also { changes.notifyChanged() }
-}
-
-class OrderRepository(
-    private val api: EcoApi,
-    private val changes: DataChanges,
-) {
-    suspend fun quote(listingId: String, kg: BigDecimal, method: String): QuoteDto =
-        api.quote(QuoteRequest(listingId, kg, method)).data
-
-    /** [idempotencyKey] must stay the same for retries of one checkout so it is created once. */
-    suspend fun create(idempotencyKey: String, body: OrderCreateRequest): OrderDto =
-        api.createOrder(idempotencyKey, body).data.also { changes.notifyChanged() }
-
-    suspend fun cancel(id: String): OrderDto = api.cancelOrder(id).data.also { changes.notifyChanged() }
 }
 
 class ReservationRepository(

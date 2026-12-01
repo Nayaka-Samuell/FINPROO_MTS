@@ -1,5 +1,6 @@
 package com.ecoloop.app.feature.checkout
 
+import com.ecoloop.app.data.repository.DraftLine
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Test
@@ -29,5 +30,27 @@ class CheckoutValidationTest {
         assertEquals("antar kota", shippingRouteLabel("SAME_REGION"))
         assertEquals("Jakarta ↔ Bandung", shippingRouteLabel("CROSS_REGION"))
         assertEquals("simulasi", shippingRouteLabel(null))
+    }
+
+    private fun line(id: String, seller: String, ship: Boolean, meetup: Boolean) =
+        DraftLine(id, "Barang $id", seller, "Penjual $seller", BigDecimal("1.00"), ship, meetup)
+
+    @Test fun allowedMethodsIsTheIntersectionOfEveryLine() {
+        assertEquals(setOf(CheckoutMethod.SHIP, CheckoutMethod.MEETUP), allowedMethods(listOf(line("1", "a", true, true), line("2", "a", true, true))))
+        assertEquals(setOf(CheckoutMethod.MEETUP), allowedMethods(listOf(line("1", "a", true, true), line("2", "a", false, true))))
+        assertEquals(emptySet<CheckoutMethod>(), allowedMethods(listOf(line("1", "a", true, false), line("2", "a", false, true))))
+    }
+
+    @Test fun groupBySellerKeepsFirstSeenOrderAndPerSellerMethods() {
+        val groups = groupBySeller(listOf(line("1", "b", true, false), line("2", "a", true, true), line("3", "b", true, true)))
+        assertEquals(listOf("b", "a"), groups.map { it.sellerId })
+        assertEquals(listOf("1", "3"), groups.first().lines.map { it.listingId })
+        assertEquals(setOf(CheckoutMethod.SHIP), groups.first().allowed)
+    }
+
+    @Test fun defaultMethodPrefersShipping() {
+        assertEquals(CheckoutMethod.SHIP, defaultMethod(setOf(CheckoutMethod.SHIP, CheckoutMethod.MEETUP)))
+        assertEquals(CheckoutMethod.MEETUP, defaultMethod(setOf(CheckoutMethod.MEETUP)))
+        assertNull(defaultMethod(emptySet()))
     }
 }

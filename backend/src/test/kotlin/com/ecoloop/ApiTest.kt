@@ -9,7 +9,7 @@ import java.util.UUID
 import kotlin.test.*
 
 class ApiTest {
-    private fun env() = mapOf("DB_URL" to "jdbc:h2:mem:${UUID.randomUUID()};MODE=PostgreSQL;DATABASE_TO_UPPER=false", "JWT_SECRET" to "test-only-ephemeral-secret-at-least-32-characters")
+    private fun env() = mapOf("DB_URL" to "jdbc:h2:mem:${UUID.randomUUID()};MODE=PostgreSQL;DATABASE_TO_UPPER=false", "JWT_SECRET" to "test-only-ephemeral-secret-at-least-32-characters", "SCHEDULER" to "off")
     private suspend fun HttpResponse.json() = Json.parseToJsonElement(bodyAsText()).jsonObject
     private suspend fun HttpResponse.data() = json().getValue("data").jsonObject
     private fun JsonObject.string(key: String) = getValue(key).jsonPrimitive.content
@@ -235,97 +235,75 @@ class ApiTest {
         assertEquals("false", repriced.data().string("allowShip"))
     }
 
-    @Test fun `order quote prices from the database and validates the request`() = testApplication {
+    @Test fun `cart and checkout endpoints split orders per seller`() = testApplication {
         application { module(env()) }
-        val (seller, _) = register("seller@example.com")  // Jakarta Selatan
-        val bandungBuyer = client.post("/api/v1/auth/register") {
-            contentType(ContentType.Application.Json)
-            setBody("""{"name":"Pembeli","email":"buyer@example.com","password":"password123","district":"Kota Bandung"}""")
-        }.data().string("token")
-        suspend fun listing(extra: String): String {
-            val response = client.post("/api/v1/listings") {
-                bearerAuth(seller); contentType(ContentType.Application.Json)
-                setBody("""{"categoryId":"00000000-0000-0000-0000-000000000001","title":"Kain","description":"Non-B3","totalKg":10.00,"district":"Jakarta Selatan","pricePerKg":8000,"minOrderKg":2.00,$extra}""")
-            }
-            assertEquals(HttpStatusCode.Created, response.status, response.bodyAsText())
-            return response.data().string("id")
-        }
-        val both = listing("\"allowShip\":true,\"allowMeetup\":true")
-        val meetupOnly = listing("\"allowShip\":false,\"allowMeetup\":true")
-        suspend fun quote(token: String?, body: String) = client.post("/api/v1/orders/quote") {
-            token?.let { bearerAuth(it) }; contentType(ContentType.Application.Json); setBody(body)
-        }
-        suspend fun errorCode(response: HttpResponse) = response.json().getValue("error").jsonObject.string("code")
-
-        val tampered = quote(bandungBuyer, """{"listingId":"$both","kg":5,"method":"SHIP","pricePerKg":1,"total":1}""")
-        assertEquals(HttpStatusCode.BadRequest, tampered.status, "client-supplied prices must be rejected")
-        val shipped = quote(bandungBuyer, """{"listingId":"$both","kg":5,"method":"SHIP"}""")
-        assertEquals(HttpStatusCode.OK, shipped.status, shipped.bodyAsText())
-        val data = shipped.data()
-        assertEquals("40000", data.string("subtotal"))
-        assertEquals("2000", data.string("serviceFee"))
-        assertEquals("55000", data.string("shippingFee"))
-        assertEquals("97000", data.string("total"))
-        assertEquals("CROSS_REGION", data.string("shippingRoute"))
-        assertEquals("Kota Bandung", data.string("buyerDistrict"))
-
-        val meetup = quote(bandungBuyer, """{"listingId":"$both","kg":2.5,"method":"meetup"}""").data()
-        assertEquals("0", meetup.string("shippingFee"))
-        assertEquals("22000", meetup.string("total"))
-        assertNull(meetup["shippingRoute"])
-
-        assertEquals("SELF_PURCHASE", errorCode(quote(seller, """{"listingId":"$both","kg":5,"method":"SHIP"}""")))
-        assertEquals("BELOW_MIN_ORDER", errorCode(quote(bandungBuyer, """{"listingId":"$both","kg":1.99,"method":"SHIP"}""")))
-        assertEquals("INSUFFICIENT_STOCK", errorCode(quote(bandungBuyer, """{"listingId":"$both","kg":10.01,"method":"SHIP"}""")))
-        assertEquals("METHOD_NOT_ALLOWED_FOR_LISTING", errorCode(quote(bandungBuyer, """{"listingId":"$meetupOnly","kg":5,"method":"SHIP"}""")))
-        assertEquals("VALIDATION_ERROR", errorCode(quote(bandungBuyer, """{"listingId":"$both","kg":5,"method":"COD"}""")))
-        assertEquals("VALIDATION_ERROR", errorCode(quote(bandungBuyer, """{"listingId":"$both","kg":2.555,"method":"SHIP"}""")))
-        assertEquals(HttpStatusCode.NotFound, quote(bandungBuyer, """{"listingId":"${UUID.randomUUID()}","kg":5,"method":"SHIP"}""").status)
-        assertEquals(HttpStatusCode.Unauthorized, quote(null, """{"listingId":"$both","kg":5,"method":"SHIP"}""").status)
-
-        client.delete("/api/v1/listings/$meetupOnly") { bearerAuth(seller) }
-        assertEquals("LISTING_INACTIVE", errorCode(quote(bandungBuyer, """{"listingId":"$meetupOnly","kg":5,"method":"MEETUP"}""")))
-        val stock = client.get("/api/v1/listings/$both").data().string("availableKg").toBigDecimal()
-        assertEquals("10.00".toBigDecimal(), stock, "quoting must not reserve stock")
-    }
-
-    @Test fun `order endpoints create replay list read and cancel`() = testApplication {
-        application { module(env()) }
-        val (seller, _) = register("seller@example.com")
-        val (buyer, _) = register("buyer@example.com")
+        val (sellerA, _) = register("seller-a@example.com", "Penjual A")  // Jakarta Selatan
+        val (sellerB, _) = register("seller-b@example.com", "Penjual B")
+        val (buyer, _) = register("buyer@example.com", "Pembeli")
         val (stranger, _) = register("stranger@example.com")
-        val listingId = client.post("/api/v1/listings") {
-            bearerAuth(seller); contentType(ContentType.Application.Json)
-            setBody("""{"categoryId":"00000000-0000-0000-0000-000000000002","title":"Kardus","description":"Non-B3","totalKg":10.00,"district":"Jakarta Selatan","pricePerKg":2000,"minOrderKg":1.00}""")
+        suspend fun listing(token: String, title: String, price: Int, extra: String = ""): String = client.post("/api/v1/listings") {
+            bearerAuth(token); contentType(ContentType.Application.Json)
+            setBody("""{"categoryId":"00000000-0000-0000-0000-000000000002","title":"$title","description":"Non-B3","totalKg":10.00,"district":"Jakarta Selatan","pricePerKg":$price,"minOrderKg":1.00$extra}""")
         }.data().string("id")
-        suspend fun order(token: String, key: String?, body: String) = client.post("/api/v1/orders") {
-            bearerAuth(token); contentType(ContentType.Application.Json); key?.let { header("Idempotency-Key", it) }; setBody(body)
+        val kardus = listing(sellerA, "Kardus", 2000)
+        val botol = listing(sellerA, "Botol", 4000)
+        val kayu = listing(sellerB, "Kayu", 3000, ",\"allowShip\":false")
+        suspend fun put(token: String, id: String, kg: String) = client.put("/api/v1/cart/items/$id") {
+            bearerAuth(token); contentType(ContentType.Application.Json); setBody("""{"kg":$kg}""")
         }
-        val body = """{"listingId":"$listingId","kg":3,"method":"SHIP","shipAddress":"Jl. Melati No. 5, Jakarta Selatan"}"""
+        assertEquals(HttpStatusCode.OK, put(buyer, kardus, "3").status)
+        assertEquals(HttpStatusCode.OK, put(buyer, botol, "1").status)
+        val cart = put(buyer, kayu, "2").data()
+        assertEquals("3", cart.string("itemCount"))
+        assertEquals(2, cart.getValue("sellers").jsonArray.size)
+        assertEquals(HttpStatusCode.Conflict, put(sellerA, kardus, "1").status)
 
-        val created = order(buyer, "checkout-key-1", body)
+        val sellerAId = client.get("/api/v1/listings/$kardus").data().string("supplierId")
+        val sellerBId = client.get("/api/v1/listings/$kayu").data().string("supplierId")
+        val body = """{"items":[{"listingId":"$kardus","kg":3},{"listingId":"$botol","kg":1},{"listingId":"$kayu","kg":2}],"methods":{"$sellerAId":"SHIP","$sellerBId":"MEETUP"},"shipAddress":"Jl. Melati No. 5, Jakarta"}"""
+        val quote = client.post("/api/v1/checkouts/quote") { bearerAuth(buyer); contentType(ContentType.Application.Json); setBody(body) }
+        assertEquals(HttpStatusCode.OK, quote.status, quote.bodyAsText())
+        // Seller A: 6000 + 4000 = 10000, fee 2000, ship same district 4 kg = 18000 -> 30000. Seller B: 6000 + 2000 -> 8000.
+        assertEquals("38000", quote.data().string("total"))
+
+        val wrongMethod = body.replace("\"$sellerBId\":\"MEETUP\"", "\"$sellerBId\":\"SHIP\"")
+        val rejected = client.post("/api/v1/checkouts/quote") { bearerAuth(buyer); contentType(ContentType.Application.Json); setBody(wrongMethod) }
+        assertEquals("METHOD_NOT_ALLOWED_FOR_LISTING", rejected.json().getValue("error").jsonObject.string("code"))
+
+        suspend fun checkout(key: String?) = client.post("/api/v1/checkouts") {
+            bearerAuth(buyer); contentType(ContentType.Application.Json); key?.let { header("Idempotency-Key", it) }; setBody(body)
+        }
+        assertEquals(HttpStatusCode.BadRequest, checkout(null).status)
+        val created = checkout("checkout-key-1")
         assertEquals(HttpStatusCode.Created, created.status, created.bodyAsText())
-        val orderId = created.data().string("id")
-        assertEquals("PENDING_PAYMENT", created.data().string("status"))
-        assertEquals("SAME_DISTRICT", created.data().string("shippingRoute"))
-        assertEquals("24000", created.data().string("total"))  // 6000 + 2000 fee + 16000 shipping
-        val replay = order(buyer, "checkout-key-1", body)
-        assertEquals(HttpStatusCode.OK, replay.status)
-        assertEquals(orderId, replay.data().string("id"))
-        assertEquals(HttpStatusCode.BadRequest, order(buyer, null, body).status)
-        assertEquals(HttpStatusCode.BadRequest, order(buyer, "checkout-key-2", body.replace("}", ",\"total\":1}")).status)
+        val checkoutId = created.data().string("id")
+        assertEquals("38000", created.data().string("total"))
+        assertEquals(2, created.data().getValue("orders").jsonArray.size)
+        assertEquals(checkoutId, checkout("checkout-key-1").data().string("id"))
+        assertEquals("0", client.get("/api/v1/cart") { bearerAuth(buyer) }.data().string("itemCount"))
+        assertEquals("7.00".toBigDecimal(), client.get("/api/v1/listings/$kardus").data().string("availableKg").toBigDecimal())
 
-        val buying = client.get("/api/v1/orders?view=buying") { bearerAuth(buyer) }.json().getValue("data").jsonArray
-        assertEquals(orderId, buying.single().jsonObject.string("id"))
-        val selling = client.get("/api/v1/orders?view=selling") { bearerAuth(seller) }.json().getValue("data").jsonArray
-        assertEquals("Jl. Melati No. 5, Jakarta Selatan", selling.single().jsonObject.string("shipAddress"))
+        val selling = client.get("/api/v1/orders?view=selling") { bearerAuth(sellerA) }.json().getValue("data").jsonArray
+        assertEquals(2, selling.single().jsonObject.getValue("items").jsonArray.size)
+        assertEquals("Jl. Melati No. 5, Jakarta", selling.single().jsonObject.string("shipAddress"))
+        val orderId = selling.single().jsonObject.string("id")
         assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/orders/$orderId") { bearerAuth(stranger) }.status)
-        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/orders").status)
+        assertEquals(HttpStatusCode.NotFound, client.get("/api/v1/checkouts/$checkoutId") { bearerAuth(sellerA) }.status)
 
-        val cancelled = client.post("/api/v1/orders/$orderId/cancel") { bearerAuth(buyer) }
+        suspend fun pay(body: String) = client.post("/api/v1/checkouts/$checkoutId/pay") {
+            bearerAuth(buyer); contentType(ContentType.Application.Json); setBody(body)
+        }
+        assertEquals(HttpStatusCode.BadRequest, pay("""{"method":"QRIS","simulateOutcome":"SUCCESS","amount":1}""").status)
+        val failedPay = pay("""{"method":"VA","simulateOutcome":"FAILED"}""")
+        assertEquals("FAILED", failedPay.data().getValue("payment").jsonObject.string("status"))
+        assertEquals("PENDING_PAYMENT", failedPay.data().getValue("checkout").jsonObject.string("status"))
+
+        val cancelled = client.post("/api/v1/checkouts/$checkoutId/cancel") { bearerAuth(buyer) }
         assertEquals("CANCELLED", cancelled.data().string("status"))
-        assertEquals(HttpStatusCode.Conflict, client.post("/api/v1/orders/$orderId/cancel") { bearerAuth(buyer) }.status)
-        assertEquals("10.00".toBigDecimal(), client.get("/api/v1/listings/$listingId").data().string("availableKg").toBigDecimal())
+        assertEquals(HttpStatusCode.Conflict, client.post("/api/v1/checkouts/$checkoutId/cancel") { bearerAuth(buyer) }.status)
+        assertEquals("10.00".toBigDecimal(), client.get("/api/v1/listings/$kardus").data().string("availableKg").toBigDecimal())
+        assertEquals(HttpStatusCode.Conflict, pay("""{"method":"QRIS","simulateOutcome":"SUCCESS"}""").status)
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/cart").status)
     }
 
     @Test fun `auth endpoints have IP rate limiting and CORS uses allowlist`() = testApplication {
