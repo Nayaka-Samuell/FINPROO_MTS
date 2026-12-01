@@ -11,12 +11,10 @@ import com.ecoloop.app.appContainer
 import com.ecoloop.app.data.remote.dto.ListingDto
 import com.ecoloop.app.data.repository.AuthRepository
 import com.ecoloop.app.data.repository.CatalogRepository
-import com.ecoloop.app.data.repository.ReservationRepository
 import com.ecoloop.app.data.repository.toUserMessage
 import com.ecoloop.app.ui.UiState
 import com.ecoloop.app.ui.dataOrNull
 import com.ecoloop.app.ui.navigation.Routes
-import com.ecoloop.app.ui.validateWeight
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -26,29 +24,17 @@ import kotlinx.coroutines.flow.receiveAsFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-data class ReserveForm(
-    val visible: Boolean = false,
-    val input: String = "",
-    val showError: Boolean = false,
-    val submitting: Boolean = false,
-)
-
 data class DetailUiState(
     val listing: UiState<ListingDto> = UiState.Loading,
     val currentUserId: String? = null,
-    val form: ReserveForm = ReserveForm(),
 ) {
     val isOwnListing: Boolean
         get() = listing.dataOrNull?.supplierId != null && listing.dataOrNull?.supplierId == currentUserId
-
-    val weightError: String?
-        get() = validateWeight(form.input, listing.dataOrNull?.availableKg).error
 }
 
 class DetailViewModel(
     savedStateHandle: SavedStateHandle,
     private val catalog: CatalogRepository,
-    private val reservations: ReservationRepository,
     auth: AuthRepository,
 ) : ViewModel() {
 
@@ -79,37 +65,6 @@ class DetailViewModel(
         }
     }
 
-    fun openReserveForm() = _state.update { it.copy(form = ReserveForm(visible = true)) }
-
-    fun dismissReserveForm() = _state.update {
-        if (it.form.submitting) it else it.copy(form = ReserveForm())
-    }
-
-    fun onWeightChange(value: String) = _state.update { it.copy(form = it.form.copy(input = value)) }
-
-    fun submitReservation() {
-        val current = _state.value
-        val listing = current.listing.dataOrNull ?: return
-        val check = validateWeight(current.form.input, listing.availableKg)
-        val kg = check.value
-        if (kg == null) {
-            _state.update { it.copy(form = it.form.copy(showError = true)) }
-            return
-        }
-        _state.update { it.copy(form = it.form.copy(submitting = true)) }
-        viewModelScope.launch {
-            try {
-                reservations.reserve(listing.id, kg)
-                _state.update { it.copy(form = ReserveForm()) }
-                _messages.send("Reservasi diajukan. Pantau statusnya di tab Aktivitas.")
-                load()
-            } catch (e: Exception) {
-                _state.update { it.copy(form = it.form.copy(submitting = false)) }
-                _messages.send(e.toUserMessage())
-            }
-        }
-    }
-
     companion object {
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
@@ -117,7 +72,6 @@ class DetailViewModel(
                 DetailViewModel(
                     createSavedStateHandle(),
                     container.catalogRepository,
-                    container.reservationRepository,
                     container.authRepository,
                 )
             }

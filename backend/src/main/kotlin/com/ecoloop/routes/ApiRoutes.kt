@@ -15,7 +15,13 @@ import java.util.UUID
 private fun ApplicationCall.userId(): UUID = uuid(principal<JWTPrincipal>()!!.payload.subject)
 private fun ApplicationCall.resourceId(): UUID = uuid(parameters["id"] ?: invalid("ID wajib diisi"))
 
-fun Application.configureRoutes(auth: AuthService, catalog: CatalogService, reservations: ReservationService) {
+fun Application.configureRoutes(
+    auth: AuthService,
+    catalog: CatalogService,
+    reservations: ReservationService,
+    pricing: PricingService,
+    orders: OrderService,
+) {
     routing {
         route("/api/v1") {
             rateLimit(RateLimitName("auth")) {
@@ -43,6 +49,14 @@ fun Application.configureRoutes(auth: AuthService, catalog: CatalogService, rese
                 post("/reservations/{id}/cancel") { call.respond(DataResponse(reservations.cancel(call.userId(), call.resourceId()))) }
                 post("/reservations/{id}/handover-token") { call.respond(DataResponse(reservations.handover(call.userId(), call.resourceId()))) }
                 post("/reservations/{id}/complete") { call.respond(DataResponse(reservations.complete(call.userId(), call.resourceId(), call.receive<CompleteRequest>()))) }
+                post("/orders/quote") { call.respond(DataResponse(pricing.quote(call.userId(), call.receive<QuoteRequest>()))) }
+                post("/orders") {
+                    val result = orders.create(call.userId(), call.receive<OrderCreate>(), call.request.headers["Idempotency-Key"])
+                    call.respond(if (result.created) HttpStatusCode.Created else HttpStatusCode.OK, DataResponse(result.order))
+                }
+                get("/orders") { call.respond(DataResponse(orders.list(call.userId(), call.request.queryParameters["view"]))) }
+                get("/orders/{id}") { call.respond(DataResponse(orders.get(call.userId(), call.resourceId()))) }
+                post("/orders/{id}/cancel") { call.respond(DataResponse(orders.cancel(call.userId(), call.resourceId()))) }
                 get("/impact/me") { call.respond(DataResponse(reservations.impact(call.userId()))) }
                 post("/transfers/{id}/feedback") { call.respond(DataResponse(reservations.feedback(call.userId(), call.resourceId(), call.receive<FeedbackRequest>()))) }
             }

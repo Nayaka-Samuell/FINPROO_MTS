@@ -17,6 +17,10 @@ object Routes {
     const val DETAIL_ARG_ID = "id"
     const val DETAIL = "detail/{$DETAIL_ARG_ID}"
     fun detail(id: String) = "detail/$id"
+
+    const val CHECKOUT_ARG_ID = "listingId"
+    const val CHECKOUT = "checkout/{$CHECKOUT_ARG_ID}"
+    fun checkout(listingId: String) = "checkout/$listingId"
 }
 
 enum class TopLevelDestination(

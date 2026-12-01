@@ -9,6 +9,10 @@ import com.ecoloop.app.data.remote.dto.ListingCreateRequest
 import com.ecoloop.app.data.remote.dto.ListingDto
 import com.ecoloop.app.data.remote.dto.ListingPage
 import com.ecoloop.app.data.remote.dto.LoginRequest
+import com.ecoloop.app.data.remote.dto.OrderCreateRequest
+import com.ecoloop.app.data.remote.dto.OrderDto
+import com.ecoloop.app.data.remote.dto.QuoteDto
+import com.ecoloop.app.data.remote.dto.QuoteRequest
 import com.ecoloop.app.data.remote.dto.RegisterRequest
 import com.ecoloop.app.data.remote.dto.ReservationDto
 import com.ecoloop.app.data.remote.dto.ReservationRequest
@@ -17,6 +21,7 @@ import com.ecoloop.app.data.remote.dto.TransferDto
 import com.ecoloop.app.data.remote.dto.User
 import retrofit2.http.Body
 import retrofit2.http.GET
+import retrofit2.http.Header
 import retrofit2.http.POST
 import retrofit2.http.Path
 import retrofit2.http.Query
@@ -70,6 +75,24 @@ interface EcoApi {
 
     @POST("reservations/{id}/complete")
     suspend fun complete(@Path("id") id: String, @Body body: CompleteRequest): DataResponse<TransferDto>
+
+    @POST("orders/quote")
+    suspend fun quote(@Body body: QuoteRequest): DataResponse<QuoteDto>
+
+    @POST("orders")
+    suspend fun createOrder(
+        @Header("Idempotency-Key") idempotencyKey: String,
+        @Body body: OrderCreateRequest,
+    ): DataResponse<OrderDto>
+
+    @GET("orders")
+    suspend fun orders(@Query("view") view: String): DataResponse<List<OrderDto>>
+
+    @GET("orders/{id}")
+    suspend fun order(@Path("id") id: String): DataResponse<OrderDto>
+
+    @POST("orders/{id}/cancel")
+    suspend fun cancelOrder(@Path("id") id: String): DataResponse<OrderDto>
 
     @GET("impact/me")
     suspend fun impact(): DataResponse<ImpactDto>
