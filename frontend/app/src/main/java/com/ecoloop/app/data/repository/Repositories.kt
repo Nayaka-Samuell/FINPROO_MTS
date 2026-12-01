@@ -21,14 +21,17 @@ import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
 import java.math.BigDecimal
 
-const val PILOT_CITY = "DKI Jakarta"
-
+/** Pilot districts in DKI Jakarta and Bandung Raya; must match the backend list. */
 val DISTRICTS = listOf(
     "Jakarta Selatan",
     "Jakarta Pusat",
     "Jakarta Barat",
     "Jakarta Timur",
     "Jakarta Utara",
+    "Kota Bandung",
+    "Kota Cimahi",
+    "Kabupaten Bandung",
+    "Kabupaten Bandung Barat",
 )
 
 /** Sinyal "data berubah" agar layar lain (Beranda, Aktivitas, Dampak) memuat ulang. */
@@ -54,7 +57,7 @@ class AuthRepository(
     }
 
     suspend fun register(name: String, email: String, password: String, district: String) {
-        val body = RegisterRequest(name.trim(), email.trim(), password, PILOT_CITY, district)
+        val body = RegisterRequest(name.trim(), email.trim(), password, district)
         val result = api.register(body).data
         _user.value = result.user
         session.save(result.token)

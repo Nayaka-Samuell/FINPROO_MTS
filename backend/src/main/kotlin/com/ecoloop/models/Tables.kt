@@ -23,6 +23,11 @@ object Listings : UUIDTable("listings") {
     val availableKg = decimal("available_kg", 10, 2)
     val district = varchar("district", 80)
     val status = varchar("status", 20)
+    val pricePerKg = long("price_per_kg")
+    val minOrderKg = decimal("min_order_kg", 10, 2)
+    val allowShip = bool("allow_ship")
+    val allowMeetup = bool("allow_meetup")
+    val createdAt = long("created_at")
 }
 object ListingPhotos : UUIDTable("listing_photos") {
     val listingId = reference("listing_id", Listings)

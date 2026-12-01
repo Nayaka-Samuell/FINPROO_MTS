@@ -22,6 +22,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import com.ecoloop.app.data.remote.dto.ListingDto
 import com.ecoloop.app.ui.formatKg
+import com.ecoloop.app.ui.formatRupiah
 
 @Composable
 fun EcoMaterialCard(
@@ -63,9 +64,14 @@ fun EcoMaterialCard(
             )
             Spacer(Modifier.height(6.dp))
             Text(
-                text = "${formatKg(item.availableKg)} tersedia",
+                text = "${formatRupiah(item.pricePerKg)}/kg",
                 style = MaterialTheme.typography.labelLarge,
                 color = MaterialTheme.colorScheme.primary,
+            )
+            Text(
+                text = "${formatKg(item.availableKg)} tersedia",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
             )
             Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
                 Icon(

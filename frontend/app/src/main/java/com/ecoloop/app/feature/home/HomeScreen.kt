@@ -55,7 +55,6 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ecoloop.app.data.remote.dto.CategoryDto
 import com.ecoloop.app.data.repository.DISTRICTS
-import com.ecoloop.app.data.repository.PILOT_CITY
 import com.ecoloop.app.ui.UiState
 import com.ecoloop.app.ui.components.CategoryIcon
 import com.ecoloop.app.ui.components.EcoEmptyState
@@ -149,8 +148,8 @@ private fun LazyGridScope.listingContent(
                 } else {
                     EcoEmptyState(
                         title = "Belum ada material",
-                        message = "Jadilah yang pertama membagikan material sisa.",
-                        actionText = "Bagikan material",
+                        message = "Jadilah yang pertama menjual material sisa.",
+                        actionText = "Jual material",
                         onAction = onShareMaterial,
                     )
                 }
@@ -179,7 +178,7 @@ private fun Greeting(name: String?, district: String?) {
             )
             Spacer(Modifier.width(4.dp))
             Text(
-                text = listOfNotNull(district?.takeIf { it.isNotBlank() }, PILOT_CITY).joinToString(", "),
+                text = district?.takeIf { it.isNotBlank() } ?: "Wilayah belum diatur",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.primary,
             )
@@ -210,7 +209,7 @@ private fun ImpactBanner(totalKg: Double?, onShareMaterial: () -> Unit) {
                 color = Color.White,
             )
             Text(
-                "Bahan sisa, peluang baru. Bagikan material agar bisa dipakai lagi.",
+                "Bahan sisa, peluang baru. Jual material sisamu agar dipakai lagi.",
                 style = MaterialTheme.typography.bodySmall,
                 color = Color.White.copy(alpha = 0.85f),
                 modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
@@ -222,7 +221,7 @@ private fun ImpactBanner(totalKg: Double?, onShareMaterial: () -> Unit) {
             ) {
                 Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
                 Spacer(Modifier.width(6.dp))
-                Text("Bagikan material")
+                Text("Jual material")
             }
         }
     }

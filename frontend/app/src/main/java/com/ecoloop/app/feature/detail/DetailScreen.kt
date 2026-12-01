@@ -54,6 +54,7 @@ import com.ecoloop.app.ui.components.SkeletonLine
 import com.ecoloop.app.ui.components.categoryStyle
 import com.ecoloop.app.ui.components.shimmer
 import com.ecoloop.app.ui.formatKg
+import com.ecoloop.app.ui.formatRupiah
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -154,9 +155,16 @@ private fun DetailContent(listing: ListingDto) {
             Spacer(Modifier.width(4.dp))
             Text(listing.district, style = MaterialTheme.typography.bodyMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+        Text(
+            "${formatRupiah(listing.pricePerKg)} / kg",
+            style = MaterialTheme.typography.titleLarge,
+            color = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.padding(top = 8.dp),
+        )
 
         StockCard(listing, Modifier.padding(top = 16.dp))
-        SupplierCard(listing.supplierName ?: "Penyedia EcoLoop", listing.district, Modifier.padding(top = 12.dp))
+        TradeInfoCard(listing, Modifier.padding(top = 12.dp))
+        SupplierCard(listing.supplierName ?: "Penjual EcoLoop", listing.district, Modifier.padding(top = 12.dp))
 
         Text("Deskripsi", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(top = 20.dp))
         Text(
@@ -222,9 +230,9 @@ private fun SupplierCard(name: String, district: String, modifier: Modifier = Mo
                 )
             }
             Column(Modifier.padding(start = 12.dp)) {
-                Text("Penyedia", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Penjual", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(name, style = MaterialTheme.typography.titleMedium)
-                Text("Ambil sendiri di $district", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text("Lokasi: $district", style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
         }
     }

@@ -22,14 +22,38 @@ object DecimalSerializer : KSerializer<BigDecimal> {
 @Serializable data class DataResponse<T>(val data: T)
 @Serializable data class ErrorResponse(val error: ErrorBody)
 @Serializable data class ErrorBody(val code: String, val message: String)
-@Serializable data class RegisterRequest(val name: String, val email: String, val password: String, val city: String, val district: String)
+/** [city] is accepted for older clients but ignored; the server derives it from [district]. */
+@Serializable data class RegisterRequest(val name: String, val email: String, val password: String, val district: String, val city: String = "")
 @Serializable data class LoginRequest(val email: String, val password: String)
 @Serializable data class ProfilePatch(val name: String? = null, val city: String? = null, val district: String? = null)
 @Serializable data class UserDto(val id: String, val name: String, val email: String, val city: String, val district: String, val createdAt: String)
 @Serializable data class AuthDto(val token: String, val user: UserDto, val expiresIn: Long = 86400)
 @Serializable data class CategoryDto(val id: String, val name: String, val unit: String)
-@Serializable data class ListingCreate(val categoryId: String, val title: String, val description: String, val totalKg: BigDecimal, val district: String, val photos: List<String> = emptyList())
-@Serializable data class ListingPatch(val categoryId: String? = null, val title: String? = null, val description: String? = null, val totalKg: BigDecimal? = null, val district: String? = null, val status: String? = null, val photos: List<String>? = null)
+@Serializable data class ListingCreate(
+    val categoryId: String,
+    val title: String,
+    val description: String,
+    val totalKg: BigDecimal,
+    val district: String,
+    val pricePerKg: Long,
+    val minOrderKg: BigDecimal,
+    val allowShip: Boolean = true,
+    val allowMeetup: Boolean = true,
+    val photos: List<String> = emptyList()
+)
+@Serializable data class ListingPatch(
+    val categoryId: String? = null,
+    val title: String? = null,
+    val description: String? = null,
+    val totalKg: BigDecimal? = null,
+    val district: String? = null,
+    val status: String? = null,
+    val photos: List<String>? = null,
+    val pricePerKg: Long? = null,
+    val minOrderKg: BigDecimal? = null,
+    val allowShip: Boolean? = null,
+    val allowMeetup: Boolean? = null
+)
 @Serializable data class ListingDto(
     val id: String,
     val supplierId: String,
@@ -41,6 +65,11 @@ object DecimalSerializer : KSerializer<BigDecimal> {
     val district: String,
     val status: String,
     val photos: List<String>,
+    val pricePerKg: Long,
+    val minOrderKg: BigDecimal,
+    val allowShip: Boolean,
+    val allowMeetup: Boolean,
+    val createdAt: String,
     val categoryName: String = "Kategori",
     val supplierName: String = "Penyedia"
 )

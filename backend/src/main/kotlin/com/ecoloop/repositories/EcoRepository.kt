@@ -56,6 +56,11 @@ class Store {
         row[Listings.id].value.toString(), row[Listings.supplierId].value.toString(), row[Listings.categoryId].value.toString(),
         row[Listings.title], row[Listings.description], row[Listings.totalKg], row[Listings.availableKg], row[Listings.district], row[Listings.status],
         ListingPhotos.selectAll().where { ListingPhotos.listingId eq row[Listings.id] }.orderBy(ListingPhotos.sortOrder).map { it[ListingPhotos.imageUrl] },
+        pricePerKg = row[Listings.pricePerKg],
+        minOrderKg = row[Listings.minOrderKg],
+        allowShip = row[Listings.allowShip],
+        allowMeetup = row[Listings.allowMeetup],
+        createdAt = row[Listings.createdAt].iso(),
         categoryName = row[Categories.name],
         supplierName = row[listingSupplier[Users.name]]
     )
@@ -68,13 +73,15 @@ class Store {
             query.andWhere { (Listings.title.lowerCase() like "%$escaped%") or (Listings.description.lowerCase() like "%$escaped%") }
         }
         val total = query.count()
-        return ListingPage(query.orderBy(Listings.id).limit(limit).offset((page.toLong() - 1) * limit).map(::listingDto), page, limit, total)
+        return ListingPage(query.orderBy(Listings.createdAt to SortOrder.DESC, Listings.id to SortOrder.ASC).limit(limit).offset((page.toLong() - 1) * limit).map(::listingDto), page, limit, total)
     }
     fun insertListing(supplier: UUID, request: ListingCreate): ListingDto {
         val id = Listings.insertAndGetId {
             it[supplierId] = supplier; it[categoryId] = UUID.fromString(request.categoryId)
             it[title] = request.title; it[description] = request.description; it[totalKg] = request.totalKg; it[availableKg] = request.totalKg
             it[district] = request.district; it[status] = "ACTIVE"
+            it[pricePerKg] = request.pricePerKg; it[minOrderKg] = request.minOrderKg
+            it[allowShip] = request.allowShip; it[allowMeetup] = request.allowMeetup; it[createdAt] = System.currentTimeMillis()
         }.value
         replacePhotos(id, request.photos)
         return listing(id)!!
@@ -84,6 +91,8 @@ class Store {
             patch.categoryId?.let { v -> it[categoryId] = UUID.fromString(v) }; patch.title?.let { v -> it[title] = v }
             patch.description?.let { v -> it[description] = v }; patch.totalKg?.let { v -> it[totalKg] = v }
             patch.district?.let { v -> it[district] = v }; patch.status?.let { v -> it[status] = v }
+            patch.pricePerKg?.let { v -> it[pricePerKg] = v }; patch.minOrderKg?.let { v -> it[minOrderKg] = v }
+            patch.allowShip?.let { v -> it[allowShip] = v }; patch.allowMeetup?.let { v -> it[allowMeetup] = v }
             it[availableKg] = available
         }
         patch.photos?.let { replacePhotos(id, it) }

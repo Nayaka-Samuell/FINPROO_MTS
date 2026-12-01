@@ -20,10 +20,29 @@ fun weight(value: BigDecimal): BigDecimal {
     if (value <= BigDecimal.ZERO || value > BigDecimal("99999999.99") || value.scale() > 2) invalid("Berat harus positif, maksimal 99999999.99 kg dan 2 angka desimal")
     return value.setScale(2)
 }
-val districts = setOf("Jakarta Selatan", "Jakarta Pusat", "Jakarta Barat", "Jakarta Timur", "Jakarta Utara")
-fun district(value: String): String = value.trim().also { if (it !in districts) invalid("Wilayah harus salah satu dari lima wilayah Jakarta") }
-fun city(value: String): String = value.trim().also {
-    if (!it.equals("DKI Jakarta", true) && !it.equals("Jakarta", true)) invalid("Pilot hanya tersedia di DKI Jakarta")
+const val CITY_JAKARTA = "DKI Jakarta"
+const val CITY_BANDUNG = "Bandung Raya"
+/** Pilot districts mapped to their region; the region is stored as the user's city. */
+val districtCities: Map<String, String> = linkedMapOf(
+    "Jakarta Selatan" to CITY_JAKARTA, "Jakarta Pusat" to CITY_JAKARTA, "Jakarta Barat" to CITY_JAKARTA,
+    "Jakarta Timur" to CITY_JAKARTA, "Jakarta Utara" to CITY_JAKARTA,
+    "Kota Bandung" to CITY_BANDUNG, "Kota Cimahi" to CITY_BANDUNG,
+    "Kabupaten Bandung" to CITY_BANDUNG, "Kabupaten Bandung Barat" to CITY_BANDUNG,
+)
+fun district(value: String): String = value.trim().also {
+    if (it !in districtCities) invalid("Wilayah harus salah satu wilayah pilot di DKI Jakarta atau Bandung Raya")
+}
+fun cityOf(district: String): String = districtCities[district] ?: invalid("Wilayah tidak dikenal")
+const val MIN_PRICE_PER_KG = 100L
+const val MAX_PRICE_PER_KG = 10_000_000L
+fun price(value: Long): Long = value.also {
+    if (it !in MIN_PRICE_PER_KG..MAX_PRICE_PER_KG) invalid("Harga per kg harus antara Rp100 dan Rp10.000.000")
+}
+fun fulfilment(allowShip: Boolean, allowMeetup: Boolean) {
+    if (!allowShip && !allowMeetup) invalid("Pilih minimal satu cara transaksi: Kirim atau Ketemu langsung")
+}
+fun minOrder(minOrderKg: BigDecimal, totalKg: BigDecimal): BigDecimal = weight(minOrderKg).also {
+    if (it > totalKg) invalid("Minimal order tidak boleh melebihi total berat")
 }
 fun email(value: String): String = value.trim().lowercase().also {
     if (it.length > 254 || !Regex("^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$").matches(it)) invalid("Email tidak valid")

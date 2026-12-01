@@ -22,7 +22,7 @@ class ReservationServiceTest {
                 (1..3).map { insertUser("User $it", "user$it@example.com", "not-used-in-service-tests", "DKI Jakarta", "Jakarta Selatan") }
             }
             val catalog = CatalogService(repository)
-            val listing = catalog.create(UUID.fromString(users[0].id), ListingCreate("00000000-0000-0000-0000-000000000001", "Kain perca", "Bersih dan non-B3", kg("10.00"), "Jakarta Selatan"))
+            val listing = catalog.create(UUID.fromString(users[0].id), ListingCreate("00000000-0000-0000-0000-000000000001", "Kain perca", "Bersih dan non-B3", kg("10.00"), "Jakarta Selatan", pricePerKg = 8000, minOrderKg = kg("1.00")))
             Fixture(db.database, repository, catalog, ReservationService(repository), users.map { UUID.fromString(it.id) }, UUID.fromString(listing.id)).block()
         } finally { db.close() }
     }

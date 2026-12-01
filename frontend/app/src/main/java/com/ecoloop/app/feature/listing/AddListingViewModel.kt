@@ -13,6 +13,8 @@ import com.ecoloop.app.data.repository.CatalogRepository
 import com.ecoloop.app.data.repository.DISTRICTS
 import com.ecoloop.app.data.repository.toUserMessage
 import com.ecoloop.app.ui.UiState
+import com.ecoloop.app.ui.validateMinOrder
+import com.ecoloop.app.ui.validatePrice
 import com.ecoloop.app.ui.validateWeight
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.flow.Flow
@@ -28,6 +30,10 @@ data class AddListingUiState(
     val title: String = "",
     val category: CategoryDto? = null,
     val weight: String = "",
+    val price: String = "",
+    val minOrder: String = "",
+    val allowShip: Boolean = true,
+    val allowMeetup: Boolean = true,
     val district: String = DISTRICTS.first(),
     val description: String = "",
     val photoUrl: String = "",
@@ -37,6 +43,10 @@ data class AddListingUiState(
     val titleError: String? get() = if (title.isBlank()) "Judul wajib diisi" else null
     val categoryError: String? get() = if (category == null) "Pilih kategori" else null
     val weightError: String? get() = validateWeight(weight).error
+    val priceError: String? get() = validatePrice(price).error
+    val minOrderError: String? get() = validateMinOrder(minOrder, validateWeight(weight).value).error
+    val fulfilmentError: String?
+        get() = if (!allowShip && !allowMeetup) "Pilih minimal satu cara transaksi" else null
     val descriptionError: String? get() = if (description.isBlank()) "Deskripsi wajib diisi" else null
     val photoError: String?
         get() = if (photoUrl.isNotBlank() && !photoUrl.trim().matches(Regex("^https?://\\S+$"))) {
@@ -46,7 +56,8 @@ data class AddListingUiState(
         }
 
     val isValid: Boolean
-        get() = listOf(titleError, categoryError, weightError, descriptionError, photoError).all { it == null }
+        get() = listOf(titleError, categoryError, weightError, priceError, minOrderError, fulfilmentError, descriptionError, photoError)
+            .all { it == null }
 }
 
 /** Sinyal sukses agar layar menutup dirinya sendiri. */
@@ -87,6 +98,10 @@ class AddListingViewModel(
     fun onTitleChange(value: String) = _state.update { it.copy(title = value) }
     fun onCategoryChange(value: CategoryDto) = _state.update { it.copy(category = value) }
     fun onWeightChange(value: String) = _state.update { it.copy(weight = value) }
+    fun onPriceChange(value: String) = _state.update { it.copy(price = value) }
+    fun onMinOrderChange(value: String) = _state.update { it.copy(minOrder = value) }
+    fun onAllowShipChange(value: Boolean) = _state.update { it.copy(allowShip = value) }
+    fun onAllowMeetupChange(value: Boolean) = _state.update { it.copy(allowMeetup = value) }
     fun onDistrictChange(value: String) = _state.update { it.copy(district = value) }
     fun onDescriptionChange(value: String) = _state.update { it.copy(description = value) }
     fun onPhotoUrlChange(value: String) = _state.update { it.copy(photoUrl = value) }
@@ -96,7 +111,9 @@ class AddListingViewModel(
         if (current.submitting) return
         val category = current.category
         val kg = validateWeight(current.weight).value
-        if (!current.isValid || category == null || kg == null) {
+        val price = validatePrice(current.price).value
+        val minOrder = validateMinOrder(current.minOrder, kg).value
+        if (!current.isValid || category == null || kg == null || price == null || minOrder == null) {
             _state.update { it.copy(showErrors = true) }
             return
         }
@@ -110,6 +127,10 @@ class AddListingViewModel(
                         description = current.description.trim(),
                         totalKg = kg,
                         district = current.district,
+                        pricePerKg = price,
+                        minOrderKg = minOrder,
+                        allowShip = current.allowShip,
+                        allowMeetup = current.allowMeetup,
                         photos = listOfNotNull(current.photoUrl.trim().ifBlank { null }),
                     ),
                 )
