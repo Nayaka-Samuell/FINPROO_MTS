@@ -68,7 +68,7 @@ class ApiTest {
         assertEquals(4, categoryResponse.json().getValue("data").jsonArray.size)
         val listing = client.post("/api/v1/listings") {
             bearerAuth(supplier); contentType(ContentType.Application.Json)
-            setBody("""{"categoryId":"00000000-0000-0000-0000-000000000001","title":"Kain perca bersih","description":"Untuk kerajinan non-B3","totalKg":10.00,"district":"Jakarta Selatan","photos":["https://example.com/material.jpg"]}""")
+            setBody("""{"categoryId":"00000000-0000-0000-0000-000000000001","title":"Kain perca bersih","description":"Untuk kerajinan non-B3","totalKg":10.00,"district":"Jakarta Selatan","pricePerKg":8000,"minOrderKg":1.00,"photos":["https://example.com/material.jpg"]}""")
         }
         assertEquals(HttpStatusCode.Created, listing.status, listing.bodyAsText())
         val listingId = listing.data().string("id")
@@ -128,7 +128,7 @@ class ApiTest {
         suspend fun create(category: JsonObject, district: String, title: String): String {
             val response = client.post("/api/v1/listings") {
                 bearerAuth(supplier); contentType(ContentType.Application.Json)
-                setBody("""{"categoryId":"${category.string("id")}","title":"$title","description":"Material non-B3","totalKg":2.50,"district":"$district"}""")
+                setBody("""{"categoryId":"${category.string("id")}","title":"$title","description":"Material non-B3","totalKg":2.50,"district":"$district","pricePerKg":2000,"minOrderKg":0.50}""")
             }
             assertEquals(HttpStatusCode.Created, response.status, response.bodyAsText())
             assertEquals(category.string("name"), response.data().string("categoryName"))
@@ -168,6 +168,71 @@ class ApiTest {
         assertEquals(westId, combined.getValue("items").jsonArray.single().jsonObject.string("id"))
         assertEquals("0", browse("categoryId" to UUID.randomUUID().toString()).string("total"))
         assertEquals(HttpStatusCode.BadRequest, client.get("/api/v1/listings") { url { parameters.append("categoryId", "Kardus Bersih") } }.status)
+    }
+
+    @Test fun `listings carry price minimum order and fulfilment and are sorted newest first`() = testApplication {
+        application { module(env()) }
+        val bandung = client.post("/api/v1/auth/register") {
+            contentType(ContentType.Application.Json)
+            setBody("""{"name":"Penjual Bandung","email":"bdg@example.com","password":"password123","district":"Kota Bandung"}""")
+        }
+        assertEquals(HttpStatusCode.Created, bandung.status, bandung.bodyAsText())
+        assertEquals("Bandung Raya", bandung.data().getValue("user").jsonObject.string("city"))
+        val seller = bandung.data().string("token")
+        val (stranger, _) = register("stranger@example.com")
+        suspend fun create(body: String) = client.post("/api/v1/listings") {
+            bearerAuth(seller); contentType(ContentType.Application.Json); setBody(body)
+        }
+        fun body(title: String, extra: String) =
+            """{"categoryId":"00000000-0000-0000-0000-000000000004","title":"$title","description":"Potongan kayu non-B3","totalKg":5.00,"district":"Kota Bandung",$extra}"""
+
+        val older = create(body("Kayu lama", "\"pricePerKg\":3000,\"minOrderKg\":1.00"))
+        assertEquals(HttpStatusCode.Created, older.status, older.bodyAsText())
+        assertEquals("3000", older.data().string("pricePerKg"))
+        assertEquals("true", older.data().string("allowShip"))
+        assertEquals("true", older.data().string("allowMeetup"))
+        Thread.sleep(5)
+        val newer = create(body("Kayu baru", "\"pricePerKg\":4500,\"minOrderKg\":2.50,\"allowShip\":false,\"allowMeetup\":true"))
+        assertEquals(HttpStatusCode.Created, newer.status, newer.bodyAsText())
+        assertEquals("false", newer.data().string("allowShip"))
+        assertEquals("2.50".toBigDecimal(), newer.data().string("minOrderKg").toBigDecimal())
+
+        listOf(
+            "\"pricePerKg\":99,\"minOrderKg\":1.00",
+            "\"pricePerKg\":1500.5,\"minOrderKg\":1.00",
+            "\"pricePerKg\":3000,\"minOrderKg\":6.00",
+            "\"pricePerKg\":3000,\"minOrderKg\":0",
+            "\"pricePerKg\":3000,\"minOrderKg\":1.00,\"allowShip\":false,\"allowMeetup\":false",
+            "\"minOrderKg\":1.00",
+        ).forEach { extra ->
+            val rejected = create(body("Tidak valid", extra))
+            assertEquals(HttpStatusCode.BadRequest, rejected.status, "$extra -> ${rejected.bodyAsText()}")
+        }
+        val outside = create(body("Bekasi", "\"pricePerKg\":3000,\"minOrderKg\":1.00").replace("Kota Bandung", "Bekasi"))
+        assertEquals(HttpStatusCode.BadRequest, outside.status)
+
+        val titles = client.get("/api/v1/listings").data().getValue("items").jsonArray.map { it.jsonObject.string("title") }
+        assertEquals(listOf("Kayu baru", "Kayu lama"), titles)
+
+        val olderId = older.data().string("id")
+        val foreign = client.patch("/api/v1/listings/$olderId") {
+            bearerAuth(stranger); contentType(ContentType.Application.Json); setBody("""{"pricePerKg":100}""")
+        }
+        assertEquals(HttpStatusCode.Forbidden, foreign.status)
+        val tooHighMinimum = client.patch("/api/v1/listings/$olderId") {
+            bearerAuth(seller); contentType(ContentType.Application.Json); setBody("""{"totalKg":0.50}""")
+        }
+        assertEquals(HttpStatusCode.BadRequest, tooHighMinimum.status, tooHighMinimum.bodyAsText())
+        val noFulfilment = client.patch("/api/v1/listings/$olderId") {
+            bearerAuth(seller); contentType(ContentType.Application.Json); setBody("""{"allowShip":false,"allowMeetup":false}""")
+        }
+        assertEquals(HttpStatusCode.BadRequest, noFulfilment.status)
+        val repriced = client.patch("/api/v1/listings/$olderId") {
+            bearerAuth(seller); contentType(ContentType.Application.Json); setBody("""{"pricePerKg":3500,"allowShip":false}""")
+        }
+        assertEquals(HttpStatusCode.OK, repriced.status, repriced.bodyAsText())
+        assertEquals("3500", repriced.data().string("pricePerKg"))
+        assertEquals("false", repriced.data().string("allowShip"))
     }
 
     @Test fun `auth endpoints have IP rate limiting and CORS uses allowlist`() = testApplication {

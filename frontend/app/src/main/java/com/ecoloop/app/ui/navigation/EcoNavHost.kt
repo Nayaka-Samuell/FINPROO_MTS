@@ -69,7 +69,7 @@ fun EcoLoopApp(snackbarHostState: SnackbarHostState) {
                 ExtendedFloatingActionButton(
                     onClick = { navController.navigate(Routes.ADD_LISTING) },
                     icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                    text = { Text("Bagikan") },
+                    text = { Text("Jual") },
                     containerColor = MaterialTheme.colorScheme.primary,
                     contentColor = MaterialTheme.colorScheme.onPrimary,
                 )

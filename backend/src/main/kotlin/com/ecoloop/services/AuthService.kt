@@ -31,8 +31,8 @@ class AuthService(private val repository: EcoRepository, private val jwt: JwtCon
     suspend fun register(request: RegisterRequest): AuthDto {
         val name = text(request.name, "Nama", 120)
         val email = email(request.email)
-        val city = city(request.city)
         val district = district(request.district)
+        val city = cityOf(district)
         if (request.password.length < 8 || request.password.toByteArray().size > 72) invalid("Password minimal 8 karakter dan maksimal 72 byte")
         val hash = withContext(Dispatchers.Default) { BCrypt.withDefaults().hashToString(12, request.password.toCharArray()) }
         return repository.transaction {
@@ -50,7 +50,9 @@ class AuthService(private val repository: EcoRepository, private val jwt: JwtCon
     }
     suspend fun me(id: UUID) = repository.transaction { user(id)?.profile ?: missing("Pengguna") }
     suspend fun patch(id: UUID, request: ProfilePatch): UserDto {
-        val patch = ProfilePatch(request.name?.let { text(it, "Nama", 120) }, request.city?.let(::city), request.district?.let(::district))
+        val district = request.district?.let(::district)
+        // City is never taken from the client; it follows the district.
+        val patch = ProfilePatch(request.name?.let { text(it, "Nama", 120) }, district?.let(::cityOf), district)
         if (patch == ProfilePatch()) invalid("Tidak ada perubahan profil")
         return repository.transaction { user(id) ?: missing("Pengguna"); updateProfile(id, patch) }
     }

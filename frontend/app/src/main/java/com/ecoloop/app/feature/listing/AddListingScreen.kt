@@ -11,6 +11,8 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Category
 import androidx.compose.material.icons.filled.Image
+import androidx.compose.material.icons.filled.Payments
+import androidx.compose.material.icons.filled.ShoppingBag
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Scale
 import androidx.compose.material.icons.filled.Title
@@ -62,7 +64,7 @@ fun AddListingScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Bagikan material") },
+                title = { Text("Jual material") },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = "Kembali")
@@ -94,7 +96,7 @@ fun AddListingScreen(
             verticalArrangement = Arrangement.spacedBy(6.dp),
         ) {
             Text(
-                "Bantu material sisa menemukan penggunaan berikutnya. Penerima akan mengambil sendiri di wilayahmu.",
+                "Pasang material sisa dengan harga per kg. Pembeli membayar di aplikasi, lalu barang dikirim atau diserahkan langsung.",
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                 modifier = Modifier.padding(bottom = 8.dp),
@@ -133,8 +135,36 @@ fun AddListingScreen(
                 supportingText = "Maksimal 2 desimal, boleh pakai koma (contoh 2,5)",
             )
 
+            EcoField(
+                value = state.price,
+                onValueChange = viewModel::onPriceChange,
+                label = "Harga per kg (Rp)",
+                leadingIcon = Icons.Filled.Payments,
+                keyboardType = KeyboardType.Number,
+                error = state.priceError.takeIf { showErrors || state.price.isNotEmpty() },
+                supportingText = "Angka bulat Rp100 sampai Rp10.000.000, contoh 8000",
+            )
+
+            EcoField(
+                value = state.minOrder,
+                onValueChange = viewModel::onMinOrderChange,
+                label = "Minimal order (kg)",
+                leadingIcon = Icons.Filled.ShoppingBag,
+                keyboardType = KeyboardType.Decimal,
+                error = state.minOrderError.takeIf { showErrors || state.minOrder.isNotEmpty() },
+                supportingText = "Tidak boleh melebihi total berat",
+            )
+
+            FulfilmentOptions(
+                allowShip = state.allowShip,
+                allowMeetup = state.allowMeetup,
+                onAllowShipChange = viewModel::onAllowShipChange,
+                onAllowMeetupChange = viewModel::onAllowMeetupChange,
+                error = state.fulfilmentError,
+            )
+
             EcoDropdownField(
-                label = "Wilayah pengambilan",
+                label = "Wilayah penjual",
                 selected = state.district,
                 options = DISTRICTS,
                 optionLabel = { it },
@@ -145,7 +175,7 @@ fun AddListingScreen(
             EcoField(
                 value = state.description,
                 onValueChange = viewModel::onDescriptionChange,
-                label = "Deskripsi (kondisi, ukuran, cara ambil)",
+                label = "Deskripsi (kondisi, ukuran, catatan)",
                 singleLine = false,
                 minLines = 3,
                 error = state.descriptionError.takeIf { showErrors },

@@ -32,6 +32,11 @@ data class ListingDto(
     val district: String,
     val status: String,
     val photos: List<String>?,
+    /** Price in whole Rupiah per kg. */
+    val pricePerKg: Long,
+    val minOrderKg: Double,
+    val allowShip: Boolean,
+    val allowMeetup: Boolean,
 ) {
     /** URL foto pertama bila penyedia mengunggahnya; null berarti tampilkan ilustrasi kategori. */
     val coverPhoto: String? get() = photos?.firstOrNull { it.isNotBlank() }
@@ -86,11 +91,11 @@ data class AuthResponse(val token: String, val user: User)
 
 data class LoginRequest(val email: String, val password: String)
 
+/** The server derives the city from [district]. */
 data class RegisterRequest(
     val name: String,
     val email: String,
     val password: String,
-    val city: String,
     val district: String,
 )
 
@@ -100,6 +105,10 @@ data class ListingCreateRequest(
     val description: String,
     val totalKg: BigDecimal,
     val district: String,
+    val pricePerKg: Long,
+    val minOrderKg: BigDecimal,
+    val allowShip: Boolean,
+    val allowMeetup: Boolean,
     val photos: List<String>,
 )
 
