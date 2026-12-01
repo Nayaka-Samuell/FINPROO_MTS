@@ -26,6 +26,7 @@ import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
 import com.ecoloop.app.feature.activity.ActivityScreen
+import com.ecoloop.app.feature.checkout.CheckoutScreen
 import com.ecoloop.app.feature.detail.DetailScreen
 import com.ecoloop.app.feature.home.HomeScreen
 import com.ecoloop.app.feature.impact.ImpactScreen
@@ -91,7 +92,19 @@ fun EcoLoopApp(snackbarHostState: SnackbarHostState) {
                 route = Routes.DETAIL,
                 arguments = listOf(navArgument(Routes.DETAIL_ARG_ID) { type = NavType.StringType }),
             ) {
-                DetailScreen(onBack = { navController.popBackStack() })
+                DetailScreen(
+                    onBack = { navController.popBackStack() },
+                    onBuy = { listingId -> navController.navigate(Routes.checkout(listingId)) },
+                )
+            }
+            composable(
+                route = Routes.CHECKOUT,
+                arguments = listOf(navArgument(Routes.CHECKOUT_ARG_ID) { type = NavType.StringType }),
+            ) {
+                CheckoutScreen(
+                    onBack = { navController.popBackStack() },
+                    onDone = { navController.popBackStack(Routes.HOME, inclusive = false) },
+                )
             }
             composable(Routes.ADD_LISTING) {
                 AddListingScreen(

@@ -11,6 +11,7 @@ import java.util.Locale
 private val IndonesianLocale: Locale = Locale.forLanguageTag("id-ID")
 private val KgFormat = DecimalFormat("#,##0.##", DecimalFormatSymbols(IndonesianLocale))
 private val DateFormat = DateTimeFormatter.ofPattern("d MMM yyyy", IndonesianLocale)
+private val TimeFormat = DateTimeFormatter.ofPattern("d MMM, HH:mm", IndonesianLocale)
 
 private val RupiahFormat = DecimalFormat("#,##0", DecimalFormatSymbols(IndonesianLocale))
 
@@ -47,6 +48,15 @@ fun validateWeight(raw: String, maxKg: Double? = null): WeightCheck {
         else -> WeightCheck(value.setScale(2, java.math.RoundingMode.UNNECESSARY), null)
     }
 }
+
+/** ISO instant -> "1 Des, 14:30" in the device time zone. */
+fun formatDateTime(iso: String?): String = runCatching {
+    Instant.parse(iso).atZone(ZoneId.systemDefault()).format(TimeFormat)
+}.getOrDefault("-")
+
+/** Weight for an input field: 2.0 -> "2", 2.5 -> "2,5". */
+fun kgInput(value: Double): String =
+    BigDecimal.valueOf(value).stripTrailingZeros().toPlainString().replace('.', ',')
 
 /** Result of validating a price typed by the user. */
 data class PriceCheck(val value: Long?, val error: String?)

@@ -18,5 +18,5 @@ fun Application.module(env: Map<String, String> = System.getenv()) {
     monitor.subscribe(ApplicationStopped) { database.close() }
     val repository = ExposedEcoRepository(database.database)
     configureHttp(jwt, repository, env)
-    configureRoutes(AuthService(repository, jwt), CatalogService(repository), ReservationService(repository))
+    configureRoutes(AuthService(repository, jwt), CatalogService(repository), ReservationService(repository), PricingService(repository), OrderService(repository))
 }

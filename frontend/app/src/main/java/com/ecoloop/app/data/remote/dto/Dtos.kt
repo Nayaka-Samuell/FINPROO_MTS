@@ -112,6 +112,56 @@ data class ListingCreateRequest(
     val photos: List<String>,
 )
 
+data class QuoteRequest(val listingId: String, val kg: BigDecimal, val method: String)
+
+/** Server-computed price breakdown; amounts are whole Rupiah. */
+data class QuoteDto(
+    val listingId: String,
+    val method: String,
+    val kg: Double,
+    val pricePerKg: Long,
+    val subtotal: Long,
+    val serviceFee: Long,
+    val shippingFee: Long,
+    val total: Long,
+    val shippingRoute: String?,
+    val sellerDistrict: String,
+    val buyerDistrict: String,
+)
+
+data class OrderCreateRequest(
+    val listingId: String,
+    val kg: BigDecimal,
+    val method: String,
+    val shipAddress: String?,
+)
+
+data class OrderDto(
+    val id: String,
+    val listingId: String,
+    val listingTitle: String,
+    val categoryId: String,
+    val categoryName: String,
+    val buyerId: String,
+    val buyerName: String,
+    val sellerId: String,
+    val sellerName: String,
+    val method: String,
+    val kg: Double,
+    val pricePerKg: Long,
+    val subtotal: Long,
+    val serviceFee: Long,
+    val shippingFee: Long,
+    val total: Long,
+    val shippingRoute: String?,
+    val shipAddress: String?,
+    val buyerDistrict: String,
+    val sellerDistrict: String,
+    val status: String,
+    val paymentDeadline: String,
+    val createdAt: String,
+)
+
 data class ReservationRequest(val listingId: String, val requestedKg: BigDecimal)
 
 data class CompleteRequest(val handoverToken: String, val actualKg: BigDecimal)

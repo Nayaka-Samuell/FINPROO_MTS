@@ -74,6 +74,48 @@ object DecimalSerializer : KSerializer<BigDecimal> {
     val supplierName: String = "Penyedia"
 )
 @Serializable data class ListingPage(val items: List<ListingDto>, val page: Int, val limit: Int, val total: Long)
+@Serializable data class QuoteRequest(val listingId: String, val kg: BigDecimal, val method: String)
+@Serializable data class QuoteDto(
+    val listingId: String,
+    val method: String,
+    val kg: BigDecimal,
+    val pricePerKg: Long,
+    val subtotal: Long,
+    val serviceFee: Long,
+    val shippingFee: Long,
+    val total: Long,
+    /** SAME_DISTRICT, SAME_REGION or CROSS_REGION; null for meetups. */
+    val shippingRoute: String?,
+    val sellerDistrict: String,
+    val buyerDistrict: String
+)
+@Serializable data class OrderCreate(val listingId: String, val kg: BigDecimal, val method: String, val shipAddress: String? = null)
+@Serializable data class OrderDto(
+    val id: String,
+    val listingId: String,
+    val listingTitle: String,
+    val categoryId: String,
+    val categoryName: String,
+    val buyerId: String,
+    val buyerName: String,
+    val sellerId: String,
+    val sellerName: String,
+    val method: String,
+    val kg: BigDecimal,
+    val pricePerKg: Long,
+    val subtotal: Long,
+    val serviceFee: Long,
+    val shippingFee: Long,
+    val total: Long,
+    val shippingRoute: String?,
+    val shipAddress: String?,
+    val buyerDistrict: String,
+    val sellerDistrict: String,
+    val status: String,
+    val paymentDeadline: String,
+    val createdAt: String,
+    val updatedAt: String
+)
 @Serializable data class ReservationCreate(val listingId: String, val requestedKg: BigDecimal)
 @Serializable data class ReservationDto(
     val id: String,

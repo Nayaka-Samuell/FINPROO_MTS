@@ -19,7 +19,6 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Scale
-import androidx.compose.material3.AlertDialog
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
@@ -30,7 +29,6 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
-import androidx.compose.material3.TextButton
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
@@ -38,15 +36,12 @@ import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.text.input.ImeAction
-import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ecoloop.app.data.remote.dto.ListingDto
 import com.ecoloop.app.ui.UiState
 import com.ecoloop.app.ui.components.CollectMessages
-import com.ecoloop.app.ui.components.EcoField
 import com.ecoloop.app.ui.components.EcoPrimaryButton
 import com.ecoloop.app.ui.components.ErrorPanel
 import com.ecoloop.app.ui.components.ListingCover
@@ -60,6 +55,7 @@ import com.ecoloop.app.ui.formatRupiah
 @Composable
 fun DetailScreen(
     onBack: () -> Unit,
+    onBuy: (listingId: String) -> Unit,
     viewModel: DetailViewModel = viewModel(factory = DetailViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
@@ -80,10 +76,10 @@ fun DetailScreen(
         bottomBar = {
             val listing = (state.listing as? UiState.Success)?.data
             if (listing != null) {
-                ReserveBar(
+                BuyBar(
                     listing = listing,
                     isOwnListing = state.isOwnListing,
-                    onReserve = viewModel::openReserveForm,
+                    onBuy = { onBuy(listing.id) },
                 )
             }
         },
@@ -103,21 +99,6 @@ fun DetailScreen(
                 )
                 is UiState.Success -> DetailContent(listing.data)
             }
-        }
-    }
-
-    if (state.form.visible) {
-        val listing = (state.listing as? UiState.Success)?.data
-        if (listing != null) {
-            ReserveDialog(
-                listing = listing,
-                input = state.form.input,
-                error = state.weightError.takeIf { state.form.showError || state.form.input.isNotEmpty() },
-                submitting = state.form.submitting,
-                onInputChange = viewModel::onWeightChange,
-                onSubmit = viewModel::submitReservation,
-                onDismiss = viewModel::dismissReserveForm,
-            )
         }
     }
 }
@@ -242,58 +223,17 @@ private fun initials(name: String): String =
     name.split(' ').filter { it.isNotBlank() }.take(2).joinToString("") { it.first().uppercase() }.ifEmpty { "E" }
 
 @Composable
-private fun ReserveBar(listing: ListingDto, isOwnListing: Boolean, onReserve: () -> Unit) {
+private fun BuyBar(listing: ListingDto, isOwnListing: Boolean, onBuy: () -> Unit) {
     Surface(shadowElevation = 8.dp, color = MaterialTheme.colorScheme.surface) {
         Box(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
             when {
                 isOwnListing -> EcoPrimaryButton(text = "Ini listing milikmu", onClick = {}, enabled = false)
                 listing.availableKg <= 0.0 || listing.status != "ACTIVE" ->
                     EcoPrimaryButton(text = "Stok habis", onClick = {}, enabled = false)
-                else -> EcoPrimaryButton(text = "Ajukan reservasi", onClick = onReserve)
+                else -> EcoPrimaryButton(text = "Beli", onClick = onBuy)
             }
         }
     }
-}
-
-@Composable
-private fun ReserveDialog(
-    listing: ListingDto,
-    input: String,
-    error: String?,
-    submitting: Boolean,
-    onInputChange: (String) -> Unit,
-    onSubmit: () -> Unit,
-    onDismiss: () -> Unit,
-) {
-    AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text("Ajukan reservasi") },
-        text = {
-            Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-                Text(
-                    "Berapa kg ${listing.title} yang kamu butuhkan?",
-                    style = MaterialTheme.typography.bodyMedium,
-                )
-                EcoField(
-                    value = input,
-                    onValueChange = onInputChange,
-                    label = "Berat (kg)",
-                    keyboardType = KeyboardType.Decimal,
-                    imeAction = ImeAction.Done,
-                    error = error,
-                    supportingText = "Stok tersedia ${formatKg(listing.availableKg)}",
-                )
-            }
-        },
-        confirmButton = {
-            TextButton(onClick = onSubmit, enabled = !submitting) {
-                Text(if (submitting) "Mengirim…" else "Kirim permintaan")
-            }
-        },
-        dismissButton = {
-            TextButton(onClick = onDismiss, enabled = !submitting) { Text("Batal") }
-        },
-    )
 }
 
 @Composable
