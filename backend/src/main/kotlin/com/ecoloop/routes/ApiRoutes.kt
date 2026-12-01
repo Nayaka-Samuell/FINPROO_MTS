@@ -19,8 +19,9 @@ fun Application.configureRoutes(
     auth: AuthService,
     catalog: CatalogService,
     reservations: ReservationService,
-    pricing: PricingService,
-    orders: OrderService,
+    cart: CartService,
+    checkouts: CheckoutService,
+    fulfilment: FulfilmentService,
 ) {
     routing {
         route("/api/v1") {
@@ -49,14 +50,22 @@ fun Application.configureRoutes(
                 post("/reservations/{id}/cancel") { call.respond(DataResponse(reservations.cancel(call.userId(), call.resourceId()))) }
                 post("/reservations/{id}/handover-token") { call.respond(DataResponse(reservations.handover(call.userId(), call.resourceId()))) }
                 post("/reservations/{id}/complete") { call.respond(DataResponse(reservations.complete(call.userId(), call.resourceId(), call.receive<CompleteRequest>()))) }
-                post("/orders/quote") { call.respond(DataResponse(pricing.quote(call.userId(), call.receive<QuoteRequest>()))) }
-                post("/orders") {
-                    val result = orders.create(call.userId(), call.receive<OrderCreate>(), call.request.headers["Idempotency-Key"])
-                    call.respond(if (result.created) HttpStatusCode.Created else HttpStatusCode.OK, DataResponse(result.order))
+                get("/cart") { call.respond(DataResponse(cart.get(call.userId()))) }
+                put("/cart/items/{id}") { call.respond(DataResponse(cart.put(call.userId(), call.resourceId(), call.receive<CartItemPut>().kg))) }
+                delete("/cart/items/{id}") { call.respond(DataResponse(cart.remove(call.userId(), call.resourceId()))) }
+                post("/checkouts/quote") { call.respond(DataResponse(checkouts.quote(call.userId(), call.receive<CheckoutRequest>()))) }
+                post("/checkouts") {
+                    val result = checkouts.create(call.userId(), call.receive<CheckoutRequest>(), call.request.headers["Idempotency-Key"])
+                    call.respond(if (result.created) HttpStatusCode.Created else HttpStatusCode.OK, DataResponse(result.checkout))
                 }
-                get("/orders") { call.respond(DataResponse(orders.list(call.userId(), call.request.queryParameters["view"]))) }
-                get("/orders/{id}") { call.respond(DataResponse(orders.get(call.userId(), call.resourceId()))) }
-                post("/orders/{id}/cancel") { call.respond(DataResponse(orders.cancel(call.userId(), call.resourceId()))) }
+                get("/checkouts/{id}") { call.respond(DataResponse(checkouts.get(call.userId(), call.resourceId()))) }
+                post("/checkouts/{id}/pay") { call.respond(DataResponse(checkouts.pay(call.userId(), call.resourceId(), call.receive<PayRequest>()))) }
+                post("/checkouts/{id}/cancel") { call.respond(DataResponse(checkouts.cancel(call.userId(), call.resourceId()))) }
+                get("/orders") { call.respond(DataResponse(checkouts.orders(call.userId(), call.request.queryParameters["view"]))) }
+                post("/orders/{id}/confirm") { call.respond(DataResponse(fulfilment.confirm(call.userId(), call.resourceId()))) }
+                post("/orders/{id}/reject") { call.respond(DataResponse(fulfilment.reject(call.userId(), call.resourceId()))) }
+                post("/orders/{id}/cancel") { call.respond(DataResponse(fulfilment.cancel(call.userId(), call.resourceId()))) }
+                get("/orders/{id}") { call.respond(DataResponse(checkouts.order(call.userId(), call.resourceId()))) }
                 get("/impact/me") { call.respond(DataResponse(reservations.impact(call.userId()))) }
                 post("/transfers/{id}/feedback") { call.respond(DataResponse(reservations.feedback(call.userId(), call.resourceId(), call.receive<FeedbackRequest>()))) }
             }

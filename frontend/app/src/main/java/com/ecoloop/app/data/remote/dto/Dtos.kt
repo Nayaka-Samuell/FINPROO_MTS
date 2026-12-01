@@ -112,43 +112,73 @@ data class ListingCreateRequest(
     val photos: List<String>,
 )
 
-data class QuoteRequest(val listingId: String, val kg: BigDecimal, val method: String)
+// ---- Cart & checkout (amounts are whole Rupiah) ----
 
-/** Server-computed price breakdown; amounts are whole Rupiah. */
-data class QuoteDto(
+data class CartItemPut(val kg: BigDecimal)
+
+data class CartItemDto(
     val listingId: String,
-    val method: String,
+    val title: String,
+    val categoryId: String,
+    val categoryName: String,
     val kg: Double,
     val pricePerKg: Long,
+    val subtotal: Long,
+    val availableKg: Double,
+    val minOrderKg: Double,
+    val allowShip: Boolean,
+    val allowMeetup: Boolean,
+    /** INSUFFICIENT_STOCK, BELOW_MIN_ORDER or LISTING_INACTIVE; null when it can be checked out. */
+    val problem: String?,
+)
+
+data class CartSellerDto(val sellerId: String, val sellerName: String, val sellerDistrict: String, val items: List<CartItemDto>)
+
+data class CartDto(val sellers: List<CartSellerDto>, val itemCount: Int)
+
+data class CheckoutLine(val listingId: String, val kg: BigDecimal)
+
+/** [methods] maps sellerId to SHIP or MEETUP. */
+data class CheckoutRequest(val items: List<CheckoutLine>, val methods: Map<String, String>, val shipAddress: String? = null)
+
+data class QuoteItemDto(val listingId: String, val title: String, val kg: Double, val pricePerKg: Long, val subtotal: Long)
+
+data class OrderQuoteDto(
+    val sellerId: String,
+    val sellerName: String,
+    val sellerDistrict: String,
+    val method: String,
+    val items: List<QuoteItemDto>,
+    val totalKg: Double,
     val subtotal: Long,
     val serviceFee: Long,
     val shippingFee: Long,
     val total: Long,
     val shippingRoute: String?,
-    val sellerDistrict: String,
-    val buyerDistrict: String,
 )
 
-data class OrderCreateRequest(
+data class CheckoutQuoteDto(val orders: List<OrderQuoteDto>, val buyerDistrict: String, val total: Long)
+
+data class OrderItemDto(
+    val id: String,
     val listingId: String,
-    val kg: BigDecimal,
-    val method: String,
-    val shipAddress: String?,
+    val title: String,
+    val kg: Double,
+    val pricePerKg: Long,
+    val subtotal: Long,
+    val actualKg: Double?,
 )
 
 data class OrderDto(
     val id: String,
-    val listingId: String,
-    val listingTitle: String,
-    val categoryId: String,
-    val categoryName: String,
+    val checkoutId: String,
     val buyerId: String,
     val buyerName: String,
     val sellerId: String,
     val sellerName: String,
     val method: String,
-    val kg: Double,
-    val pricePerKg: Long,
+    val items: List<OrderItemDto>,
+    val totalKg: Double,
     val subtotal: Long,
     val serviceFee: Long,
     val shippingFee: Long,
@@ -158,9 +188,33 @@ data class OrderDto(
     val buyerDistrict: String,
     val sellerDistrict: String,
     val status: String,
+    val fundStatus: String,
     val paymentDeadline: String,
     val createdAt: String,
+    val confirmedAt: String? = null,
+    /** BUYER_CANCELLED, SELLER_REJECTED, SELLER_CANCELLED, CONFIRM_TIMEOUT or FULFIL_TIMEOUT. */
+    val cancelReason: String? = null,
+    /** Simulated refund for this order; 0 when nothing was refunded. */
+    val refundedAmount: Long = 0,
 )
+
+data class CheckoutDto(
+    val id: String,
+    val status: String,
+    val total: Long,
+    val shipAddress: String?,
+    val paymentDeadline: String,
+    val paidAt: String?,
+    val createdAt: String,
+    val orders: List<OrderDto>,
+)
+
+/** [simulateOutcome] is SUCCESS or FAILED; the amount always comes from the server. */
+data class PayRequest(val method: String, val simulateOutcome: String)
+
+data class PaymentDto(val reference: String, val method: String, val status: String, val amount: Long, val createdAt: String)
+
+data class PayResultDto(val checkout: CheckoutDto, val payment: PaymentDto?)
 
 data class ReservationRequest(val listingId: String, val requestedKg: BigDecimal)
 

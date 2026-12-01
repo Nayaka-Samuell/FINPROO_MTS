@@ -1,7 +1,12 @@
 package com.ecoloop.app.data.remote
 
 import com.ecoloop.app.data.remote.dto.AuthResponse
+import com.ecoloop.app.data.remote.dto.CartDto
+import com.ecoloop.app.data.remote.dto.CartItemPut
 import com.ecoloop.app.data.remote.dto.CategoryDto
+import com.ecoloop.app.data.remote.dto.CheckoutDto
+import com.ecoloop.app.data.remote.dto.CheckoutQuoteDto
+import com.ecoloop.app.data.remote.dto.CheckoutRequest
 import com.ecoloop.app.data.remote.dto.CompleteRequest
 import com.ecoloop.app.data.remote.dto.DataResponse
 import com.ecoloop.app.data.remote.dto.ImpactDto
@@ -9,10 +14,9 @@ import com.ecoloop.app.data.remote.dto.ListingCreateRequest
 import com.ecoloop.app.data.remote.dto.ListingDto
 import com.ecoloop.app.data.remote.dto.ListingPage
 import com.ecoloop.app.data.remote.dto.LoginRequest
-import com.ecoloop.app.data.remote.dto.OrderCreateRequest
 import com.ecoloop.app.data.remote.dto.OrderDto
-import com.ecoloop.app.data.remote.dto.QuoteDto
-import com.ecoloop.app.data.remote.dto.QuoteRequest
+import com.ecoloop.app.data.remote.dto.PayRequest
+import com.ecoloop.app.data.remote.dto.PayResultDto
 import com.ecoloop.app.data.remote.dto.RegisterRequest
 import com.ecoloop.app.data.remote.dto.ReservationDto
 import com.ecoloop.app.data.remote.dto.ReservationRequest
@@ -20,9 +24,11 @@ import com.ecoloop.app.data.remote.dto.TokenDto
 import com.ecoloop.app.data.remote.dto.TransferDto
 import com.ecoloop.app.data.remote.dto.User
 import retrofit2.http.Body
+import retrofit2.http.DELETE
 import retrofit2.http.GET
 import retrofit2.http.Header
 import retrofit2.http.POST
+import retrofit2.http.PUT
 import retrofit2.http.Path
 import retrofit2.http.Query
 
@@ -76,20 +82,44 @@ interface EcoApi {
     @POST("reservations/{id}/complete")
     suspend fun complete(@Path("id") id: String, @Body body: CompleteRequest): DataResponse<TransferDto>
 
-    @POST("orders/quote")
-    suspend fun quote(@Body body: QuoteRequest): DataResponse<QuoteDto>
+    @GET("cart")
+    suspend fun cart(): DataResponse<CartDto>
 
-    @POST("orders")
-    suspend fun createOrder(
+    @PUT("cart/items/{listingId}")
+    suspend fun putCartItem(@Path("listingId") listingId: String, @Body body: CartItemPut): DataResponse<CartDto>
+
+    @DELETE("cart/items/{listingId}")
+    suspend fun deleteCartItem(@Path("listingId") listingId: String): DataResponse<CartDto>
+
+    @POST("checkouts/quote")
+    suspend fun checkoutQuote(@Body body: CheckoutRequest): DataResponse<CheckoutQuoteDto>
+
+    @POST("checkouts")
+    suspend fun createCheckout(
         @Header("Idempotency-Key") idempotencyKey: String,
-        @Body body: OrderCreateRequest,
-    ): DataResponse<OrderDto>
+        @Body body: CheckoutRequest,
+    ): DataResponse<CheckoutDto>
+
+    @GET("checkouts/{id}")
+    suspend fun checkout(@Path("id") id: String): DataResponse<CheckoutDto>
+
+    @POST("checkouts/{id}/pay")
+    suspend fun pay(@Path("id") id: String, @Body body: PayRequest): DataResponse<PayResultDto>
+
+    @POST("checkouts/{id}/cancel")
+    suspend fun cancelCheckout(@Path("id") id: String): DataResponse<CheckoutDto>
 
     @GET("orders")
     suspend fun orders(@Query("view") view: String): DataResponse<List<OrderDto>>
 
     @GET("orders/{id}")
     suspend fun order(@Path("id") id: String): DataResponse<OrderDto>
+
+    @POST("orders/{id}/confirm")
+    suspend fun confirmOrder(@Path("id") id: String): DataResponse<OrderDto>
+
+    @POST("orders/{id}/reject")
+    suspend fun rejectOrder(@Path("id") id: String): DataResponse<OrderDto>
 
     @POST("orders/{id}/cancel")
     suspend fun cancelOrder(@Path("id") id: String): DataResponse<OrderDto>

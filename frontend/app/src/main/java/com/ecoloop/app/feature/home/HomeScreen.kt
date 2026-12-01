@@ -1,17 +1,13 @@
 package com.ecoloop.app.feature.home
 
-import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
-import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
-import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
@@ -20,24 +16,16 @@ import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Place
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
-import androidx.compose.material3.Button
-import androidx.compose.material3.ButtonDefaults
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.Icon
-import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.OutlinedTextField
-import androidx.compose.material3.OutlinedTextFieldDefaults
 import androidx.compose.material3.Text
 import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
@@ -47,8 +35,6 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.Brush
-import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
@@ -61,65 +47,70 @@ import com.ecoloop.app.ui.components.EcoEmptyState
 import com.ecoloop.app.ui.components.EcoMaterialCard
 import com.ecoloop.app.ui.components.ErrorPanel
 import com.ecoloop.app.ui.components.MaterialCardSkeleton
-import com.ecoloop.app.ui.formatKg
-import com.ecoloop.app.ui.theme.EcoAccent
-import com.ecoloop.app.ui.theme.EcoPrimary
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun HomeScreen(
     onOpenListing: (String) -> Unit,
     onShareMaterial: () -> Unit,
+    onOpenCart: () -> Unit,
     viewModel: HomeViewModel = viewModel(factory = HomeViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val cartCount by viewModel.cartCount.collectAsStateWithLifecycle()
 
-    PullToRefreshBox(
-        isRefreshing = state.isRefreshing,
-        onRefresh = viewModel::refresh,
-        modifier = Modifier.fillMaxSize(),
-    ) {
-        // LazyVerticalGrid adalah satu-satunya container scroll di layar ini.
-        LazyVerticalGrid(
-            columns = GridCells.Fixed(2),
-            contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 96.dp),
-            horizontalArrangement = Arrangement.spacedBy(12.dp),
-            verticalArrangement = Arrangement.spacedBy(12.dp),
+    Box(Modifier.fillMaxSize()) {
+        PullToRefreshBox(
+            isRefreshing = state.isRefreshing,
+            onRefresh = viewModel::refresh,
             modifier = Modifier.fillMaxSize(),
         ) {
-            item(key = "greeting", span = { GridItemSpan(maxLineSpan) }) {
-                Greeting(
-                    name = state.user?.name,
-                    district = state.user?.district,
+            // LazyVerticalGrid adalah satu-satunya container scroll di layar ini.
+            LazyVerticalGrid(
+                columns = GridCells.Fixed(2),
+                // Bottom space keeps the last cards clear of the two floating buttons.
+                contentPadding = PaddingValues(start = 18.dp, end = 18.dp, top = 18.dp, bottom = 168.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp),
+                modifier = Modifier.fillMaxSize(),
+            ) {
+                item(key = "greeting", span = { GridItemSpan(maxLineSpan) }) {
+                    Greeting(name = state.user?.name, district = state.user?.district)
+                }
+                item(key = "banner", span = { GridItemSpan(maxLineSpan) }) {
+                    ImpactBanner(totalKg = state.impactKg, onShareMaterial = onShareMaterial)
+                }
+                item(key = "search", span = { GridItemSpan(maxLineSpan) }) {
+                    SearchBar(query = state.filter.q, onQueryChange = viewModel::onQueryChange)
+                }
+                item(key = "categories", span = { GridItemSpan(maxLineSpan) }) {
+                    CategoryChips(
+                        categories = state.categories,
+                        selectedId = state.filter.categoryId,
+                        onSelect = viewModel::onCategorySelected,
+                    )
+                }
+                item(key = "section", span = { GridItemSpan(maxLineSpan) }) {
+                    SectionHeader(
+                        district = state.filter.district,
+                        onDistrictSelected = viewModel::onDistrictSelected,
+                    )
+                }
+                listingContent(
+                    state = state,
+                    onOpenListing = onOpenListing,
+                    onRetry = viewModel::refresh,
+                    onClearFilters = viewModel::clearFilters,
+                    onShareMaterial = onShareMaterial,
                 )
             }
-            item(key = "banner", span = { GridItemSpan(maxLineSpan) }) {
-                ImpactBanner(totalKg = state.impactKg, onShareMaterial = onShareMaterial)
-            }
-            item(key = "search", span = { GridItemSpan(maxLineSpan) }) {
-                SearchBar(query = state.filter.q, onQueryChange = viewModel::onQueryChange)
-            }
-            item(key = "categories", span = { GridItemSpan(maxLineSpan) }) {
-                CategoryChips(
-                    categories = state.categories,
-                    selectedId = state.filter.categoryId,
-                    onSelect = viewModel::onCategorySelected,
-                )
-            }
-            item(key = "section", span = { GridItemSpan(maxLineSpan) }) {
-                SectionHeader(
-                    district = state.filter.district,
-                    onDistrictSelected = viewModel::onDistrictSelected,
-                )
-            }
-            listingContent(
-                state = state,
-                onOpenListing = onOpenListing,
-                onRetry = viewModel::refresh,
-                onClearFilters = viewModel::clearFilters,
-                onShareMaterial = onShareMaterial,
-            )
         }
+        HomeFloatingButtons(
+            cartCount = cartCount,
+            onOpenCart = onOpenCart,
+            onSell = onShareMaterial,
+            modifier = Modifier.align(Alignment.BottomEnd).padding(16.dp),
+        )
     }
 }
 
@@ -160,96 +151,6 @@ private fun LazyGridScope.listingContent(
             }
         }
     }
-}
-
-@Composable
-private fun Greeting(name: String?, district: String?) {
-    Column {
-        Text(
-            text = "Halo, ${name?.substringBefore(' ') ?: "Teman"} 👋",
-            style = MaterialTheme.typography.headlineMedium,
-        )
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 2.dp)) {
-            Icon(
-                Icons.Filled.Place,
-                contentDescription = null,
-                tint = MaterialTheme.colorScheme.primary,
-                modifier = Modifier.size(16.dp),
-            )
-            Spacer(Modifier.width(4.dp))
-            Text(
-                text = district?.takeIf { it.isNotBlank() } ?: "Wilayah belum diatur",
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.primary,
-            )
-        }
-    }
-}
-
-@Composable
-private fun ImpactBanner(totalKg: Double?, onShareMaterial: () -> Unit) {
-    Box(
-        Modifier
-            .fillMaxWidth()
-            .background(
-                Brush.linearGradient(listOf(EcoPrimary, EcoAccent)),
-                MaterialTheme.shapes.large,
-            )
-            .padding(20.dp),
-    ) {
-        Column {
-            Text(
-                "Material tersalurkan",
-                style = MaterialTheme.typography.bodyMedium,
-                color = Color.White.copy(alpha = 0.85f),
-            )
-            Text(
-                text = totalKg?.let(::formatKg) ?: "– kg",
-                style = MaterialTheme.typography.headlineMedium,
-                color = Color.White,
-            )
-            Text(
-                "Bahan sisa, peluang baru. Jual material sisamu agar dipakai lagi.",
-                style = MaterialTheme.typography.bodySmall,
-                color = Color.White.copy(alpha = 0.85f),
-                modifier = Modifier.padding(top = 4.dp, bottom = 14.dp),
-            )
-            Button(
-                onClick = onShareMaterial,
-                colors = ButtonDefaults.buttonColors(containerColor = Color.White, contentColor = EcoPrimary),
-                shape = MaterialTheme.shapes.medium,
-            ) {
-                Icon(Icons.Filled.Add, contentDescription = null, modifier = Modifier.size(18.dp))
-                Spacer(Modifier.width(6.dp))
-                Text("Jual material")
-            }
-        }
-    }
-}
-
-@Composable
-private fun SearchBar(query: String, onQueryChange: (String) -> Unit) {
-    OutlinedTextField(
-        value = query,
-        onValueChange = onQueryChange,
-        modifier = Modifier.fillMaxWidth(),
-        placeholder = { Text("Cari kain, kardus, botol…") },
-        leadingIcon = { Icon(Icons.Filled.Search, contentDescription = null) },
-        trailingIcon = {
-            if (query.isNotEmpty()) {
-                IconButton(onClick = { onQueryChange("") }) {
-                    Icon(Icons.Filled.Clear, contentDescription = "Hapus pencarian")
-                }
-            }
-        },
-        singleLine = true,
-        shape = MaterialTheme.shapes.large,
-        colors = OutlinedTextFieldDefaults.colors(
-            unfocusedContainerColor = MaterialTheme.colorScheme.surface,
-            focusedContainerColor = MaterialTheme.colorScheme.surface,
-            unfocusedBorderColor = MaterialTheme.colorScheme.outline,
-        ),
-    )
 }
 
 @Composable

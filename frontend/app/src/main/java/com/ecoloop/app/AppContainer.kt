@@ -8,7 +8,8 @@ import com.ecoloop.app.data.remote.ApiClient
 import com.ecoloop.app.data.repository.AuthRepository
 import com.ecoloop.app.data.repository.CatalogRepository
 import com.ecoloop.app.data.repository.DataChanges
-import com.ecoloop.app.data.repository.OrderRepository
+import com.ecoloop.app.data.repository.CartRepository
+import com.ecoloop.app.data.repository.CheckoutRepository
 import com.ecoloop.app.data.repository.ReservationRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -26,7 +27,8 @@ class AppContainer(context: Context) {
     val authRepository = AuthRepository(api, session)
     val catalogRepository = CatalogRepository(api, changes)
     val reservationRepository = ReservationRepository(api, changes)
-    val orderRepository = OrderRepository(api, changes)
+    val cartRepository = CartRepository(api)
+    val checkoutRepository = CheckoutRepository(api, changes, cartRepository)
 }
 
 /** Dipakai di blok `initializer { }` ViewModel factory. */

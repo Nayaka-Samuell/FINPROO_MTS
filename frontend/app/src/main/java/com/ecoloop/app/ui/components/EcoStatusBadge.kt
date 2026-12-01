@@ -18,6 +18,12 @@ private fun badgeStyle(status: String) = when (status) {
     "COMPLETED" -> BadgeStyle("Selesai", Color(0xFFD7F0D8), Color(0xFF205C2A))
     "REJECTED" -> BadgeStyle("Ditolak", Color(0xFFFFE1E1), Color(0xFF9B2525))
     "CANCELLED" -> BadgeStyle("Dibatalkan", Color(0xFFE8E9E8), Color(0xFF4B514E))
+    "PENDING_PAYMENT" -> BadgeStyle("Menunggu pembayaran", Color(0xFFFFEFD2), Color(0xFF8A4B08))
+    "PAID" -> BadgeStyle("Dibayar", Color(0xFFDDEBFA), Color(0xFF1E5A96))
+    "CONFIRMED" -> BadgeStyle("Dikonfirmasi", Color(0xFFDDEBFA), Color(0xFF1E5A96))
+    "SHIPPED" -> BadgeStyle("Dikirim", Color(0xFFDDEBFA), Color(0xFF1E5A96))
+    "DELIVERED" -> BadgeStyle("Sampai", Color(0xFFDCEFE3), Color(0xFF176347))
+    "EXPIRED" -> BadgeStyle("Kedaluwarsa", Color(0xFFE8E9E8), Color(0xFF4B514E))
     else -> BadgeStyle(status, Color(0xFFE8E9E8), Color(0xFF4B514E))
 }
 

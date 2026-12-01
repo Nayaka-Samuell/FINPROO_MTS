@@ -10,11 +10,13 @@ import com.ecoloop.app.data.remote.dto.CategoryDto
 import com.ecoloop.app.data.remote.dto.ListingDto
 import com.ecoloop.app.data.remote.dto.User
 import com.ecoloop.app.data.repository.AuthRepository
+import com.ecoloop.app.data.repository.CartRepository
 import com.ecoloop.app.data.repository.CatalogRepository
 import com.ecoloop.app.data.repository.DataChanges
 import com.ecoloop.app.data.repository.ReservationRepository
 import com.ecoloop.app.data.repository.toUserMessage
 import com.ecoloop.app.ui.UiState
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -52,8 +54,12 @@ class HomeViewModel(
     private val auth: AuthRepository,
     private val catalog: CatalogRepository,
     private val reservations: ReservationRepository,
+    private val cart: CartRepository,
     changes: DataChanges,
 ) : ViewModel() {
+
+    /** Number of items in the server-side cart, for the badge. */
+    val cartCount: StateFlow<Int> = cart.itemCount
 
     private val filter = MutableStateFlow(ListingFilter())
     private val reloadRequests = MutableSharedFlow<Unit>(extraBufferCapacity = 1)
@@ -67,8 +73,24 @@ class HomeViewModel(
         }
         observeListings()
         loadHeader()
+        refreshCartCount()
         viewModelScope.launch {
-            changes.events.collect { refresh() }
+            changes.events.collect {
+                refresh()
+                refreshCartCount()
+            }
+        }
+    }
+
+    private fun refreshCartCount() {
+        viewModelScope.launch {
+            try {
+                cart.refresh()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (ignored: Exception) {
+                // The badge is a hint; the cart screen shows the real error.
+            }
         }
     }
 
@@ -148,6 +170,7 @@ class HomeViewModel(
                     container.authRepository,
                     container.catalogRepository,
                     container.reservationRepository,
+                    container.cartRepository,
                     container.dataChanges,
                 )
             }

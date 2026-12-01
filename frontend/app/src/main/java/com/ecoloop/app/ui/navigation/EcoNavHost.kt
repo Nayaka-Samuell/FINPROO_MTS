@@ -1,9 +1,6 @@
 package com.ecoloop.app.ui.navigation
 
 import androidx.compose.foundation.layout.padding
-import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Add
-import androidx.compose.material3.ExtendedFloatingActionButton
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.NavigationBar
@@ -25,12 +22,15 @@ import androidx.navigation.compose.composable
 import androidx.navigation.compose.currentBackStackEntryAsState
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
-import com.ecoloop.app.feature.activity.ActivityScreen
+import com.ecoloop.app.feature.cart.CartScreen
 import com.ecoloop.app.feature.checkout.CheckoutScreen
 import com.ecoloop.app.feature.detail.DetailScreen
 import com.ecoloop.app.feature.home.HomeScreen
 import com.ecoloop.app.feature.impact.ImpactScreen
 import com.ecoloop.app.feature.listing.AddListingScreen
+import com.ecoloop.app.feature.orders.OrderDetailScreen
+import com.ecoloop.app.feature.orders.OrdersScreen
+import com.ecoloop.app.feature.payment.PaymentScreen
 import com.ecoloop.app.feature.profile.ProfileScreen
 
 /** Shell aplikasi setelah login: bottom bar, FAB, snackbar, dan NavHost. */
@@ -65,17 +65,6 @@ fun EcoLoopApp(snackbarHostState: SnackbarHostState) {
                 }
             }
         },
-        floatingActionButton = {
-            if (currentRoute == Routes.HOME) {
-                ExtendedFloatingActionButton(
-                    onClick = { navController.navigate(Routes.ADD_LISTING) },
-                    icon = { Icon(Icons.Filled.Add, contentDescription = null) },
-                    text = { Text("Jual") },
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    contentColor = MaterialTheme.colorScheme.onPrimary,
-                )
-            }
-        },
     ) { padding ->
         NavHost(
             navController = navController,
@@ -86,6 +75,14 @@ fun EcoLoopApp(snackbarHostState: SnackbarHostState) {
                 HomeScreen(
                     onOpenListing = { id -> navController.navigate(Routes.detail(id)) },
                     onShareMaterial = { navController.navigate(Routes.ADD_LISTING) },
+                    onOpenCart = { navController.navigate(Routes.CART) },
+                )
+            }
+            composable(Routes.CART) {
+                CartScreen(
+                    onBack = { navController.popBackStack() },
+                    onBrowse = { navController.popBackStack(Routes.HOME, inclusive = false) },
+                    onCheckout = { navController.navigate(Routes.CHECKOUT) },
                 )
             }
             composable(
@@ -94,16 +91,16 @@ fun EcoLoopApp(snackbarHostState: SnackbarHostState) {
             ) {
                 DetailScreen(
                     onBack = { navController.popBackStack() },
-                    onBuy = { listingId -> navController.navigate(Routes.checkout(listingId)) },
+                    onCheckout = { navController.navigate(Routes.CHECKOUT) },
                 )
             }
-            composable(
-                route = Routes.CHECKOUT,
-                arguments = listOf(navArgument(Routes.CHECKOUT_ARG_ID) { type = NavType.StringType }),
-            ) {
+            composable(Routes.CHECKOUT) {
                 CheckoutScreen(
                     onBack = { navController.popBackStack() },
-                    onDone = { navController.popBackStack(Routes.HOME, inclusive = false) },
+                    onPayNow = { checkoutId ->
+                        navController.navigate(Routes.payment(checkoutId)) { popUpTo(Routes.HOME) }
+                    },
+                    onLater = { navController.navigateToTopLevel(Routes.ORDERS) },
                 )
             }
             composable(Routes.ADD_LISTING) {
@@ -112,7 +109,27 @@ fun EcoLoopApp(snackbarHostState: SnackbarHostState) {
                     onCreated = { navController.popBackStack(Routes.HOME, inclusive = false) },
                 )
             }
-            composable(Routes.ACTIVITY) { ActivityScreen() }
+            composable(Routes.ORDERS) {
+                OrdersScreen(onOpenOrder = { id -> navController.navigate(Routes.orderDetail(id)) })
+            }
+            composable(
+                route = Routes.ORDER_DETAIL,
+                arguments = listOf(navArgument(Routes.ORDER_ARG_ID) { type = NavType.StringType }),
+            ) {
+                OrderDetailScreen(
+                    onBack = { navController.popBackStack() },
+                    onPay = { checkoutId -> navController.navigate(Routes.payment(checkoutId)) },
+                )
+            }
+            composable(
+                route = Routes.PAYMENT,
+                arguments = listOf(navArgument(Routes.PAYMENT_ARG_ID) { type = NavType.StringType }),
+            ) {
+                PaymentScreen(
+                    onBack = { navController.popBackStack() },
+                    onDone = { navController.navigateToTopLevel(Routes.ORDERS) },
+                )
+            }
             composable(Routes.IMPACT) { ImpactScreen() }
             composable(Routes.PROFILE) { ProfileScreen() }
         }

@@ -9,7 +9,7 @@ import androidx.compose.ui.graphics.vector.ImageVector
 
 object Routes {
     const val HOME = "home"
-    const val ACTIVITY = "activity"
+    const val ORDERS = "orders"
     const val IMPACT = "impact"
     const val PROFILE = "profile"
     const val ADD_LISTING = "listing/new"
@@ -18,9 +18,17 @@ object Routes {
     const val DETAIL = "detail/{$DETAIL_ARG_ID}"
     fun detail(id: String) = "detail/$id"
 
-    const val CHECKOUT_ARG_ID = "listingId"
-    const val CHECKOUT = "checkout/{$CHECKOUT_ARG_ID}"
-    fun checkout(listingId: String) = "checkout/$listingId"
+    const val CART = "cart"
+
+    const val ORDER_ARG_ID = "orderId"
+    const val ORDER_DETAIL = "orders/{$ORDER_ARG_ID}"
+    fun orderDetail(id: String) = "orders/$id"
+
+    const val PAYMENT_ARG_ID = "checkoutId"
+    const val PAYMENT = "payment/{$PAYMENT_ARG_ID}"
+    fun payment(checkoutId: String) = "payment/$checkoutId"
+    /** Checkout reads its lines from CheckoutRepository.draft, set by the cart or "Beli sekarang". */
+    const val CHECKOUT = "checkout"
 }
 
 enum class TopLevelDestination(
@@ -29,7 +37,7 @@ enum class TopLevelDestination(
     val icon: ImageVector,
 ) {
     HOME(Routes.HOME, "Beranda", Icons.Filled.Home),
-    ACTIVITY(Routes.ACTIVITY, "Aktivitas", Icons.AutoMirrored.Filled.ReceiptLong),
+    ORDERS(Routes.ORDERS, "Pesanan", Icons.AutoMirrored.Filled.ReceiptLong),
     IMPACT(Routes.IMPACT, "Dampak", Icons.Filled.Eco),
     PROFILE(Routes.PROFILE, "Profil", Icons.Filled.Person),
 }
