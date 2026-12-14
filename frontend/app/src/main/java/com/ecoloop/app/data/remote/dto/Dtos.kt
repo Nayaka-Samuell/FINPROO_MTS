@@ -71,6 +71,11 @@ data class ReservationDto(
 
 data class TokenDto(val token: String, val expiresAt: String)
 
+/** Seller closes a meetup order with the buyer's QR token and the weighed kg of every item. */
+data class HandoverRequest(val token: String, val items: List<HandoverItem>)
+
+data class HandoverItem(val itemId: String, val actualKg: BigDecimal)
+
 data class TransferDto(
     val id: String,
     val reservationId: String,
@@ -196,6 +201,20 @@ data class OrderDto(
     val cancelReason: String? = null,
     /** Simulated refund for this order; 0 when nothing was refunded. */
     val refundedAmount: Long = 0,
+    val deliveredAt: String? = null,
+    val completedAt: String? = null,
+    /** Simulated courier tracking; null until the seller ships. */
+    val shipment: ShipmentDto? = null,
+)
+
+data class ShipmentDto(
+    val trackingNo: String,
+    /** WAITING_PICKUP, PICKED_UP, IN_TRANSIT or ARRIVED. */
+    val stage: String,
+    val shippedAt: String,
+    val pickedUpAt: String?,
+    val inTransitAt: String?,
+    val arrivedAt: String?,
 )
 
 data class CheckoutDto(

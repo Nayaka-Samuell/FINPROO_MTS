@@ -16,6 +16,7 @@ import com.ecoloop.app.data.repository.toUserMessage
 import com.ecoloop.app.ui.UiState
 import com.ecoloop.app.ui.navigation.Routes
 import kotlinx.coroutines.channels.Channel
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -30,6 +31,12 @@ data class OrderDetailUiState(
     /** Destructive action waiting for the user's confirmation in a dialog. */
     val pendingConfirmation: OrderAction? = null,
     val busy: Boolean = false,
+    /** Buyer's meetup QR while it is shown. */
+    val qr: HandoverQr? = null,
+    /** Seller is scanning the buyer's QR. */
+    val scanning: Boolean = false,
+    /** Seller's weigh-and-complete form while it is open. */
+    val handoverForm: HandoverForm? = null,
 ) {
     val isBuyer: Boolean get() = (order as? UiState.Success)?.data?.buyerId == currentUserId
 }
@@ -52,6 +59,13 @@ class OrderDetailViewModel(
         viewModelScope.launch { auth.user.collect { user -> _state.update { it.copy(currentUserId = user?.id) } } }
         load()
         viewModelScope.launch { changes.events.collect { load() } }
+        // While a parcel is on its way the simulated courier advances on the server; refresh to show it.
+        viewModelScope.launch {
+            while (true) {
+                delay(TRACKING_REFRESH_MS)
+                if ((_state.value.order as? UiState.Success)?.data?.status == "SHIPPED") load()
+            }
+        }
     }
 
     fun load() {
@@ -67,7 +81,74 @@ class OrderDetailViewModel(
 
     /** Confirm runs at once; cancelling and rejecting ask first because they refund money. */
     fun onAction(action: OrderAction) {
-        if (action == OrderAction.CONFIRM) run(action) else _state.update { it.copy(pendingConfirmation = action) }
+        when (action) {
+            OrderAction.CONFIRM -> run(action)
+            OrderAction.SHOW_QR -> showQr()
+            OrderAction.HANDOVER -> _state.update { it.copy(scanning = true) }
+            else -> _state.update { it.copy(pendingConfirmation = action) }
+        }
+    }
+
+    /** Fetches a fresh token; also used to replace an expired QR. */
+    fun showQr() {
+        val order = (_state.value.order as? UiState.Success)?.data ?: return
+        if (_state.value.busy) return
+        _state.update { it.copy(busy = true) }
+        viewModelScope.launch {
+            try {
+                val token = checkout.handoverToken(order.id)
+                _state.update { it.copy(qr = HandoverQr(token.token, token.expiresAt)) }
+            } catch (e: Exception) {
+                _messages.send(e.toUserMessage())
+            } finally {
+                _state.update { it.copy(busy = false) }
+            }
+        }
+    }
+
+    fun dismissQr() {
+        _state.update { it.copy(qr = null) }
+        load()
+    }
+
+    fun onTokenScanned(token: String) = openHandoverForm(token)
+
+    fun openManualEntry() = openHandoverForm("")
+
+    fun dismissScan() = _state.update { it.copy(scanning = false) }
+
+    private fun openHandoverForm(token: String) {
+        val order = (_state.value.order as? UiState.Success)?.data ?: return
+        _state.update { it.copy(scanning = false, handoverForm = HandoverForm(order.items, token = token.trim())) }
+    }
+
+    fun onHandoverToken(token: String) = _state.update { s -> s.copy(handoverForm = s.handoverForm?.copy(token = token, serverError = null)) }
+
+    fun onHandoverWeight(itemId: String, raw: String) =
+        _state.update { s -> s.copy(handoverForm = s.handoverForm?.let { it.copy(weights = it.weights + (itemId to raw), serverError = null) }) }
+
+    fun dismissHandoverForm() = _state.update { s -> if (s.handoverForm?.submitting == true) s else s.copy(handoverForm = null) }
+
+    fun submitHandover() {
+        val order = (_state.value.order as? UiState.Success)?.data ?: return
+        val form = _state.value.handoverForm ?: return
+        if (form.submitting) return
+        if (!form.isValid) {
+            _state.update { it.copy(handoverForm = form.copy(showErrors = true)) }
+            return
+        }
+        _state.update { it.copy(handoverForm = form.copy(submitting = true)) }
+        viewModelScope.launch {
+            try {
+                val done = checkout.completeHandover(order.id, form.token.trim(), form.request())
+                _state.update { it.copy(handoverForm = null, order = UiState.Success(done)) }
+                _messages.send(
+                    if (done.refundedAmount > 0) "Serah terima selesai, selisih dikembalikan ke pembeli" else "Serah terima selesai, dana cair",
+                )
+            } catch (e: Exception) {
+                _state.update { s -> s.copy(handoverForm = s.handoverForm?.copy(submitting = false, serverError = e.toUserMessage())) }
+            }
+        }
     }
 
     fun dismissConfirmation() = _state.update { it.copy(pendingConfirmation = null) }
@@ -89,7 +170,9 @@ class OrderDetailViewModel(
                     OrderAction.REJECT -> checkout.rejectOrder(order.id).let { "Pesanan ditolak, dana pembeli dikembalikan" }
                     OrderAction.CANCEL_ORDER -> checkout.cancelOrder(order.id).let { "Pesanan dibatalkan, dana dikembalikan" }
                     OrderAction.CANCEL_CHECKOUT -> checkout.cancel(order.checkoutId).let { "Checkout dibatalkan, stok dikembalikan" }
-                    OrderAction.PAY -> return@launch
+                    OrderAction.SHIP -> checkout.shipOrder(order.id).let { "Pesanan diserahkan ke kurir simulasi" }
+                    OrderAction.RECEIVE -> checkout.receiveOrder(order.id).let { "Pesanan selesai, dana cair ke penjual" }
+                    OrderAction.PAY, OrderAction.SHOW_QR, OrderAction.HANDOVER -> return@launch
                 }
                 _messages.send(message)
             } catch (e: Exception) {
@@ -102,6 +185,8 @@ class OrderDetailViewModel(
     }
 
     companion object {
+        private const val TRACKING_REFRESH_MS = 15_000L
+
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val container = appContainer

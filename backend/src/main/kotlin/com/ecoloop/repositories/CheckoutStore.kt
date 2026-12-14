@@ -52,6 +52,8 @@ private fun orderDto(row: ResultRow): OrderDto {
         paymentDeadline = row[Checkouts.paymentDeadline].iso(), createdAt = row[Orders.createdAt].iso(),
         confirmedAt = row[Orders.confirmedAt]?.iso(), cancelReason = row[Orders.cancelReason],
         refundedAmount = refundedAmount(id),
+        deliveredAt = row[Orders.deliveredAt]?.iso(), completedAt = row[Orders.completedAt]?.iso(),
+        shipment = shipmentOf(id),
     )
 }
 

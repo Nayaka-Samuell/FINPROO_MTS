@@ -21,12 +21,13 @@ fun orderHint(order: OrderDto, isBuyer: Boolean): String = when (order.status) {
     "PAID" -> if (isBuyer) "Menunggu penjual mengonfirmasi (maks. 24 jam)." else "Sudah dibayar. Konfirmasi atau tolak dalam 24 jam."
     "CONFIRMED" -> when {
         order.method == "SHIP" && isBuyer -> "Menunggu penjual mengirim barang (maks. 3 hari)."
-        order.method == "SHIP" -> "Kirim barang dalam 3 hari. Pengiriman simulasi menyusul di versi berikutnya."
-        else -> "Atur waktu bertemu untuk serah terima (maks. 3 hari)."
+        order.method == "SHIP" -> "Kirim barang dalam 3 hari dengan menekan \"Tandai dikirim\"."
+        isBuyer -> "Atur waktu bertemu. Saat serah terima, tekan \"Tampilkan QR\" untuk dipindai penjual."
+        else -> "Atur waktu bertemu (maks. 3 hari). Timbang barang, lalu pindai QR pembeli."
     }
-    "SHIPPED" -> "Barang sedang dikirim kurir simulasi."
-    "DELIVERED" -> if (isBuyer) "Barang sampai. Konfirmasi penerimaan menyusul." else "Barang sampai di pembeli."
-    "COMPLETED" -> "Transaksi selesai."
+    "SHIPPED" -> "Barang sedang diantar kurir simulasi."
+    "DELIVERED" -> if (isBuyer) "Barang sampai. Tekan \"Pesanan diterima\" (otomatis selesai dalam 2 hari)." else "Barang sampai di pembeli. Dana cair setelah pembeli mengonfirmasi."
+    "COMPLETED" -> if (isBuyer) "Transaksi selesai." else "Transaksi selesai. Dana sudah cair ke saldomu."
     "CANCELLED" -> cancelReasonLabel(order.cancelReason)
     "EXPIRED" -> "Batas bayar lewat; stok sudah dikembalikan."
     else -> ""
@@ -60,11 +61,27 @@ fun cancelReasonLabel(reason: String?): String = when (reason) {
 }
 
 /** The actions the viewer can take on an order in its current state. */
-enum class OrderAction { PAY, CANCEL_CHECKOUT, CANCEL_ORDER, CONFIRM, REJECT }
+enum class OrderAction { PAY, CANCEL_CHECKOUT, CANCEL_ORDER, CONFIRM, REJECT, SHIP, RECEIVE, SHOW_QR, HANDOVER }
 
 fun availableActions(order: OrderDto, isBuyer: Boolean): List<OrderAction> = when (order.status) {
     "PENDING_PAYMENT" -> if (isBuyer) listOf(OrderAction.CANCEL_CHECKOUT, OrderAction.PAY) else emptyList()
     "PAID" -> if (isBuyer) listOf(OrderAction.CANCEL_ORDER) else listOf(OrderAction.REJECT, OrderAction.CONFIRM)
-    "CONFIRMED" -> if (isBuyer) emptyList() else listOf(OrderAction.CANCEL_ORDER)
+    "CONFIRMED" -> when {
+        order.method == "SHIP" -> if (isBuyer) emptyList() else listOf(OrderAction.CANCEL_ORDER, OrderAction.SHIP)
+        isBuyer -> listOf(OrderAction.SHOW_QR)
+        else -> listOf(OrderAction.CANCEL_ORDER, OrderAction.HANDOVER)
+    }
+    "DELIVERED" -> if (isBuyer) listOf(OrderAction.RECEIVE) else emptyList()
     else -> emptyList()
+}
+
+/** Courier stages shown in the tracking card, in order. */
+val COURIER_STAGES = listOf("WAITING_PICKUP", "PICKED_UP", "IN_TRANSIT", "ARRIVED")
+
+fun courierStageLabel(stage: String): String = when (stage) {
+    "WAITING_PICKUP" -> "Menunggu dijemput kurir"
+    "PICKED_UP" -> "Dijemput kurir"
+    "IN_TRANSIT" -> "Dalam perjalanan"
+    "ARRIVED" -> "Sampai di pembeli"
+    else -> stage
 }

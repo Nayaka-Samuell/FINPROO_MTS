@@ -26,24 +26,29 @@ fun Application.module(env: Map<String, String> = System.getenv()) {
     val gateway = SimulatedPaymentGateway()
     val checkouts = CheckoutService(repository, gateway)
     val fulfilment = FulfilmentService(repository, gateway)
+    val stageMs = env["COURIER_STAGE_SECONDS"]?.toLongOrNull()?.takeIf { it > 0 }?.times(1000) ?: ShippingService.DEFAULT_STAGE_MS
+    val shipping = ShippingService(repository, stageMs)
     configureRoutes(
         AuthService(repository, jwt), CatalogService(repository), ReservationService(repository),
-        CartService(repository), checkouts, fulfilment,
+        CartService(repository), checkouts, fulfilment, shipping, HandoverService(repository, gateway),
     )
-    if (env["SCHEDULER"] != "off") startScheduler(checkouts, fulfilment)
+    if (env["SCHEDULER"] != "off") startScheduler(checkouts, fulfilment, shipping)
 }
 
 /**
- * Enforces payment, confirmation and fulfilment deadlines every 30 seconds (ADR-015). Each run is
+ * Enforces payment, confirmation, fulfilment and delivery deadlines and moves simulated couriers
+ * every 30 seconds (ADR-015). Each run is
  * idempotent, so restarts and overlapping runs are safe. Cancelled with the application.
  */
-private fun Application.startScheduler(checkouts: CheckoutService, fulfilment: FulfilmentService) {
+private fun Application.startScheduler(checkouts: CheckoutService, fulfilment: FulfilmentService, shipping: ShippingService) {
     launch {
         while (isActive) {
             delay(SCHEDULER_INTERVAL_MS)
             try {
                 checkouts.expireOverdue()
                 fulfilment.cancelOverdue()
+                shipping.advanceCouriers()
+                shipping.completeStaleDeliveries()
             } catch (e: CancellationException) {
                 throw e
             } catch (e: Exception) {

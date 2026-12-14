@@ -79,8 +79,20 @@ object Orders : UUIDTable("orders") {
     val fundStatus = varchar("fund_status", 20)
     val confirmedAt = long("confirmed_at").nullable()
     val cancelReason = varchar("cancel_reason", 30).nullable()
+    val deliveredAt = long("delivered_at").nullable()
+    val completedAt = long("completed_at").nullable()
     val createdAt = long("created_at")
     val updatedAt = long("updated_at")
+}
+object Shipments : UUIDTable("shipments") {
+    val orderId = reference("order_id", Orders).uniqueIndex()
+    val trackingNo = varchar("tracking_no", 30)
+    val stage = varchar("stage", 20)
+    val shippedAt = long("shipped_at")
+    val pickedUpAt = long("picked_up_at").nullable()
+    val inTransitAt = long("in_transit_at").nullable()
+    val arrivedAt = long("arrived_at").nullable()
+    val nextStageAt = long("next_stage_at").nullable()
 }
 object Refunds : UUIDTable("refunds") {
     val orderId = reference("order_id", Orders)
@@ -113,6 +125,12 @@ object LedgerEntries : UUIDTable("ledger_entries") {
     val userId = reference("user_id", Users).nullable()
     val amount = long("amount")
     val createdAt = long("created_at")
+}
+object OrderHandoverTokens : UUIDTable("order_handover_tokens") {
+    val orderId = reference("order_id", Orders).uniqueIndex()
+    val tokenHash = varchar("token_hash", 64)
+    val expiresAt = long("expires_at")
+    val usedAt = long("used_at").nullable()
 }
 object HandoverTokens : UUIDTable("handover_tokens") {
     val reservationId = reference("reservation_id", Reservations).uniqueIndex()

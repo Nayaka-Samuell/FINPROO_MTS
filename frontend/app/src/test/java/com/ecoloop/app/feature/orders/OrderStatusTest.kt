@@ -33,7 +33,10 @@ class OrderStatusTest {
     @Test fun hintsDifferForBuyerAndSeller() {
         assertEquals("Menunggu pembeli membayar.", orderHint(order("PENDING_PAYMENT"), isBuyer = false))
         assertEquals("Menunggu penjual mengonfirmasi (maks. 24 jam).", orderHint(order("PAID"), isBuyer = true))
-        assertEquals("Atur waktu bertemu untuk serah terima (maks. 3 hari).", orderHint(order("CONFIRMED", method = "MEETUP"), isBuyer = true))
+        assertEquals(
+            "Atur waktu bertemu. Saat serah terima, tekan \"Tampilkan QR\" untuk dipindai penjual.",
+            orderHint(order("CONFIRMED", method = "MEETUP"), isBuyer = true),
+        )
     }
 
     @Test fun itemsSummaryCountsTheRest() {
@@ -47,7 +50,13 @@ class OrderStatusTest {
         assertEquals(listOf(OrderAction.CANCEL_ORDER), availableActions(order("PAID"), isBuyer = true))
         assertEquals(listOf(OrderAction.REJECT, OrderAction.CONFIRM), availableActions(order("PAID"), isBuyer = false))
         assertEquals(emptyList<OrderAction>(), availableActions(order("CONFIRMED"), isBuyer = true))
-        assertEquals(listOf(OrderAction.CANCEL_ORDER), availableActions(order("CONFIRMED"), isBuyer = false))
+        assertEquals(listOf(OrderAction.CANCEL_ORDER, OrderAction.SHIP), availableActions(order("CONFIRMED"), isBuyer = false))
+        assertEquals(listOf(OrderAction.CANCEL_ORDER, OrderAction.HANDOVER), availableActions(order("CONFIRMED", method = "MEETUP"), isBuyer = false))
+        assertEquals(listOf(OrderAction.SHOW_QR), availableActions(order("CONFIRMED", method = "MEETUP"), isBuyer = true))
+        assertEquals(emptyList<OrderAction>(), availableActions(order("SHIPPED"), isBuyer = true))
+        assertEquals(listOf(OrderAction.RECEIVE), availableActions(order("DELIVERED"), isBuyer = true))
+        assertEquals(emptyList<OrderAction>(), availableActions(order("DELIVERED"), isBuyer = false))
+        assertEquals(emptyList<OrderAction>(), availableActions(order("COMPLETED"), isBuyer = true))
         assertEquals(emptyList<OrderAction>(), availableActions(order("CANCELLED"), isBuyer = false))
     }
 
@@ -55,5 +64,9 @@ class OrderStatusTest {
         assertEquals("Ditolak oleh penjual.", cancelReasonLabel("SELLER_REJECTED"))
         assertEquals("Dibatalkan otomatis: penjual tidak mengonfirmasi dalam 24 jam.", cancelReasonLabel("CONFIRM_TIMEOUT"))
         assertEquals("Pesanan dibatalkan.", cancelReasonLabel(null))
+    }
+
+    @Test fun courierStagesHaveLabelsInOrder() {
+        assertEquals(listOf("Menunggu dijemput kurir", "Dijemput kurir", "Dalam perjalanan", "Sampai di pembeli"), COURIER_STAGES.map(::courierStageLabel))
     }
 }

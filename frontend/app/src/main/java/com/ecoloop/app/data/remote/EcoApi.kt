@@ -9,6 +9,7 @@ import com.ecoloop.app.data.remote.dto.CheckoutQuoteDto
 import com.ecoloop.app.data.remote.dto.CheckoutRequest
 import com.ecoloop.app.data.remote.dto.CompleteRequest
 import com.ecoloop.app.data.remote.dto.DataResponse
+import com.ecoloop.app.data.remote.dto.HandoverRequest
 import com.ecoloop.app.data.remote.dto.ImpactDto
 import com.ecoloop.app.data.remote.dto.ListingCreateRequest
 import com.ecoloop.app.data.remote.dto.ListingDto
@@ -123,6 +124,18 @@ interface EcoApi {
 
     @POST("orders/{id}/cancel")
     suspend fun cancelOrder(@Path("id") id: String): DataResponse<OrderDto>
+
+    @POST("orders/{id}/ship")
+    suspend fun shipOrder(@Path("id") id: String): DataResponse<OrderDto>
+
+    @POST("orders/{id}/receive")
+    suspend fun receiveOrder(@Path("id") id: String): DataResponse<OrderDto>
+
+    @POST("orders/{id}/handover-token")
+    suspend fun orderHandoverToken(@Path("id") id: String): DataResponse<TokenDto>
+
+    @POST("orders/{id}/handover")
+    suspend fun completeHandover(@Path("id") id: String, @Body request: HandoverRequest): DataResponse<OrderDto>
 
     @GET("impact/me")
     suspend fun impact(): DataResponse<ImpactDto>

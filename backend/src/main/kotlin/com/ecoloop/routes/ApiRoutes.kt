@@ -22,6 +22,8 @@ fun Application.configureRoutes(
     cart: CartService,
     checkouts: CheckoutService,
     fulfilment: FulfilmentService,
+    shipping: ShippingService,
+    handover: HandoverService,
 ) {
     routing {
         route("/api/v1") {
@@ -65,6 +67,10 @@ fun Application.configureRoutes(
                 post("/orders/{id}/confirm") { call.respond(DataResponse(fulfilment.confirm(call.userId(), call.resourceId()))) }
                 post("/orders/{id}/reject") { call.respond(DataResponse(fulfilment.reject(call.userId(), call.resourceId()))) }
                 post("/orders/{id}/cancel") { call.respond(DataResponse(fulfilment.cancel(call.userId(), call.resourceId()))) }
+                post("/orders/{id}/ship") { call.respond(DataResponse(shipping.ship(call.userId(), call.resourceId()))) }
+                post("/orders/{id}/receive") { call.respond(DataResponse(shipping.receive(call.userId(), call.resourceId()))) }
+                post("/orders/{id}/handover-token") { call.respond(DataResponse(handover.token(call.userId(), call.resourceId()))) }
+                post("/orders/{id}/handover") { call.respond(DataResponse(handover.complete(call.userId(), call.resourceId(), call.receive<HandoverRequest>()))) }
                 get("/orders/{id}") { call.respond(DataResponse(checkouts.order(call.userId(), call.resourceId()))) }
                 get("/impact/me") { call.respond(DataResponse(reservations.impact(call.userId()))) }
                 post("/transfers/{id}/feedback") { call.respond(DataResponse(reservations.feedback(call.userId(), call.resourceId(), call.receive<FeedbackRequest>()))) }

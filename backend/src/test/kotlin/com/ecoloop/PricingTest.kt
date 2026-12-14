@@ -55,4 +55,30 @@ class PricingTest {
         assertEquals(FulfilmentMethod.MEETUP, method(" MEETUP "))
         listOf("", "COD", "kirim").forEach { assertEquals("VALIDATION_ERROR", assertFailsWith<ApiException> { method(it) }.code) }
     }
+
+    @Test fun `meetup settlement refunds the unweighed goods and fee share`() {
+        // Paid 2 kg at Rp8.000: subtotal 16.000, fee 2.000 (minimum). Weighed 1.5 kg -> 12.000.
+        val partial = Pricing.settle(16_000, 2_000, 12_000)
+        assertEquals(12_000, partial.sellerAmount)
+        assertEquals(1_500, partial.keptFee)
+        assertEquals(4_500, partial.refund)
+        assertEquals(16_000L + 2_000L, partial.sellerAmount + partial.keptFee + partial.refund)
+
+        val full = Pricing.settle(16_000, 2_000, 16_000)
+        assertEquals(0, full.refund)
+        assertEquals(2_000, full.keptFee)
+
+        // Fee share rounds down, so the buyer never loses a rupiah to rounding.
+        val rounded = Pricing.settle(3, 2_000, 1)
+        assertEquals(666, rounded.keptFee)
+        assertEquals(2 + 1_334, rounded.refund)
+    }
+
+    @Test fun `meetup settlement does not overflow on the largest order`() {
+        val subtotal = 999_999_999_900_000L
+        val fee = Pricing.serviceFee(subtotal)
+        val settled = Pricing.settle(subtotal, fee, subtotal / 2)
+        assertEquals(subtotal + fee, settled.sellerAmount + settled.keptFee + settled.refund)
+        assertFailsWith<IllegalArgumentException> { Pricing.settle(16_000, 2_000, 16_001) }
+    }
 }

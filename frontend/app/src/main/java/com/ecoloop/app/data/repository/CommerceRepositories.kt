@@ -6,9 +6,12 @@ import com.ecoloop.app.data.remote.dto.CartItemPut
 import com.ecoloop.app.data.remote.dto.CheckoutDto
 import com.ecoloop.app.data.remote.dto.CheckoutQuoteDto
 import com.ecoloop.app.data.remote.dto.CheckoutRequest
+import com.ecoloop.app.data.remote.dto.HandoverItem
+import com.ecoloop.app.data.remote.dto.HandoverRequest
 import com.ecoloop.app.data.remote.dto.OrderDto
 import com.ecoloop.app.data.remote.dto.PayRequest
 import com.ecoloop.app.data.remote.dto.PayResultDto
+import com.ecoloop.app.data.remote.dto.TokenDto
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -85,6 +88,19 @@ class CheckoutRepository(
 
     /** Cancels a paid order (buyer before confirmation, seller until fulfilment) with a full refund. */
     suspend fun cancelOrder(id: String): OrderDto = api.cancelOrder(id).data.also { changes.notifyChanged() }
+
+    /** Seller hands the parcel to the simulated courier. */
+    suspend fun shipOrder(id: String): OrderDto = api.shipOrder(id).data.also { changes.notifyChanged() }
+
+    /** Buyer confirms the parcel arrived; the seller's money is released. */
+    suspend fun receiveOrder(id: String): OrderDto = api.receiveOrder(id).data.also { changes.notifyChanged() }
+
+    /** Buyer: a fresh one-time QR token for a meetup; any earlier token stops working. */
+    suspend fun handoverToken(id: String): TokenDto = api.orderHandoverToken(id).data
+
+    /** Seller: completes a meetup with the scanned token and the weighed kg per item. */
+    suspend fun completeHandover(id: String, token: String, items: List<HandoverItem>): OrderDto =
+        api.completeHandover(id, HandoverRequest(token, items)).data.also { changes.notifyChanged() }
 
     suspend fun checkout(id: String): CheckoutDto = api.checkout(id).data
 

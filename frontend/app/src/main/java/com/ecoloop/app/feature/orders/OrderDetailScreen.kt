@@ -37,6 +37,8 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ecoloop.app.data.remote.dto.OrderDto
+import com.ecoloop.app.data.remote.dto.ShipmentDto
+import com.ecoloop.app.feature.activity.scan.QrScannerDialog
 import com.ecoloop.app.feature.checkout.shippingRouteLabel
 import com.ecoloop.app.ui.UiState
 import com.ecoloop.app.ui.components.CollectMessages
@@ -75,12 +77,12 @@ fun OrderDetailScreen(
                 Surface(shadowElevation = 8.dp, color = MaterialTheme.colorScheme.surface) {
                     Row(Modifier.padding(horizontal = 18.dp, vertical = 12.dp), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         actions.forEach { action ->
-                            val primary = action == OrderAction.PAY || action == OrderAction.CONFIRM
+                            val primary = action in PRIMARY_ACTIONS
                             if (primary) {
                                 EcoPrimaryButton(
                                     text = actionLabel(action),
                                     onClick = { if (action == OrderAction.PAY) onPay(order.checkoutId) else viewModel.onAction(action) },
-                                    loading = state.busy && action == OrderAction.CONFIRM,
+                                    loading = state.busy && action != OrderAction.PAY,
                                     enabled = !state.busy,
                                     modifier = Modifier.weight(1f),
                                 )
@@ -118,6 +120,22 @@ fun OrderDetailScreen(
             dismissButton = { TextButton(onClick = viewModel::dismissConfirmation) { Text("Kembali") } },
         )
     }
+    state.qr?.let { OrderQrDialog(it, busy = state.busy, onRenew = viewModel::showQr, onDismiss = viewModel::dismissQr) }
+    if (state.scanning) {
+        QrScannerDialog(onTokenScanned = viewModel::onTokenScanned, onManualEntry = viewModel::openManualEntry, onDismiss = viewModel::dismissScan)
+    }
+    if (order != null) {
+        state.handoverForm?.let { form ->
+            HandoverFormDialog(
+                order = order,
+                form = form,
+                onTokenChange = viewModel::onHandoverToken,
+                onWeightChange = viewModel::onHandoverWeight,
+                onSubmit = viewModel::submitHandover,
+                onDismiss = viewModel::dismissHandoverForm,
+            )
+        }
+    }
 }
 
 private fun actionLabel(action: OrderAction): String = when (action) {
@@ -126,12 +144,20 @@ private fun actionLabel(action: OrderAction): String = when (action) {
     OrderAction.CANCEL_ORDER -> "Batalkan pesanan"
     OrderAction.CONFIRM -> "Konfirmasi"
     OrderAction.REJECT -> "Tolak"
+    OrderAction.SHIP -> "Tandai dikirim"
+    OrderAction.RECEIVE -> "Pesanan diterima"
+    OrderAction.SHOW_QR -> "Tampilkan QR"
+    OrderAction.HANDOVER -> "Scan QR pembeli"
 }
+
+private val PRIMARY_ACTIONS = setOf(OrderAction.PAY, OrderAction.CONFIRM, OrderAction.SHIP, OrderAction.RECEIVE, OrderAction.SHOW_QR, OrderAction.HANDOVER)
 
 private fun confirmationText(action: OrderAction): String = when (action) {
     OrderAction.CANCEL_CHECKOUT -> "Semua pesanan dalam pembayaran yang sama ikut dibatalkan dan stoknya dikembalikan."
     OrderAction.CANCEL_ORDER -> "Pesanan dibatalkan, dana dikembalikan penuh ke pembeli (simulasi), dan stok dikembalikan."
     OrderAction.REJECT -> "Pesanan ditolak, dana dikembalikan penuh ke pembeli (simulasi), dan stok dikembalikan."
+    OrderAction.SHIP -> "Barang diserahkan ke kurir simulasi. Setelah dikirim, pesanan tidak bisa dibatalkan."
+    OrderAction.RECEIVE -> "Pastikan barang sudah kamu terima. Dana akan dicairkan ke penjual dan tidak bisa dibatalkan."
     else -> ""
 }
 
@@ -160,11 +186,22 @@ private fun OrderContent(order: OrderDto, isBuyer: Boolean) {
                 color = MaterialTheme.colorScheme.primary,
             )
         }
+        if (order.fundStatus == "RELEASED") {
+            Text(
+                "Dana ${formatRupiah(releasedAmount(order))} sudah cair ke penjual.",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+            )
+        }
         Timeline(order)
+        order.shipment?.let { TrackingCard(it) }
         InfoCard {
             Text(if (order.method == "SHIP") "Dikirim (kurir simulasi)" else "Ketemu langsung", style = MaterialTheme.typography.titleSmall)
             Text("Penjual di ${order.sellerDistrict} · pembeli di ${order.buyerDistrict}", style = MaterialTheme.typography.bodySmall)
             order.shipAddress?.let { Text("Alamat: $it", style = MaterialTheme.typography.bodyMedium) }
+            order.items.filter { it.actualKg != null }.forEach { item ->
+                Text("${item.title}: ditimbang ${formatKg(item.actualKg ?: item.kg)} dari ${formatKg(item.kg)}", style = MaterialTheme.typography.bodyMedium)
+            }
         }
         InfoCard {
             PriceBreakdown(
@@ -201,6 +238,40 @@ private fun Timeline(order: OrderDto) {
                     color = if (done) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 12.dp),
                 )
+            }
+        }
+    }
+}
+
+@Composable
+private fun TrackingCard(shipment: ShipmentDto) {
+    val times = mapOf(
+        "WAITING_PICKUP" to shipment.shippedAt,
+        "PICKED_UP" to shipment.pickedUpAt,
+        "IN_TRANSIT" to shipment.inTransitAt,
+        "ARRIVED" to shipment.arrivedAt,
+    )
+    val current = COURIER_STAGES.indexOf(shipment.stage)
+    InfoCard {
+        Text("Pengiriman (kurir simulasi)", style = MaterialTheme.typography.titleSmall)
+        Text("Resi ${shipment.trackingNo}", style = MaterialTheme.typography.bodyMedium)
+        COURIER_STAGES.forEachIndexed { index, stage ->
+            val done = index <= current
+            Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(vertical = 2.dp)) {
+                Box(
+                    Modifier
+                        .size(10.dp)
+                        .background(if (done) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.outline, CircleShape),
+                )
+                Text(
+                    courierStageLabel(stage),
+                    style = if (index == current) MaterialTheme.typography.titleSmall else MaterialTheme.typography.bodyMedium,
+                    color = if (done) MaterialTheme.colorScheme.onSurface else MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 12.dp).weight(1f),
+                )
+                times[stage]?.takeIf { done }?.let {
+                    Text(formatDateTime(it), style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                }
             }
         }
     }

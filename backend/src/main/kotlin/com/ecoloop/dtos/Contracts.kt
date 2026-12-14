@@ -148,7 +148,20 @@ object DecimalSerializer : KSerializer<BigDecimal> {
     /** BUYER_CANCELLED, SELLER_REJECTED, SELLER_CANCELLED, CONFIRM_TIMEOUT or FULFIL_TIMEOUT. */
     val cancelReason: String? = null,
     /** Total simulated refund for this order, 0 when nothing was refunded. */
-    val refundedAmount: Long = 0
+    val refundedAmount: Long = 0,
+    val deliveredAt: String? = null,
+    val completedAt: String? = null,
+    /** Simulated courier tracking; null until the seller ships. */
+    val shipment: ShipmentDto? = null
+)
+@Serializable data class ShipmentDto(
+    val trackingNo: String,
+    /** WAITING_PICKUP, PICKED_UP, IN_TRANSIT or ARRIVED. */
+    val stage: String,
+    val shippedAt: String,
+    val pickedUpAt: String?,
+    val inTransitAt: String?,
+    val arrivedAt: String?
 )
 @Serializable data class CheckoutDto(
     val id: String,
@@ -185,6 +198,9 @@ object DecimalSerializer : KSerializer<BigDecimal> {
     val completedAt: String? = null
 )
 @Serializable data class TokenDto(val token: String, val expiresAt: String)
+/** Seller closes a MEETUP order: the buyer's QR token plus the weighed kg of every order item. */
+@Serializable data class HandoverRequest(val token: String, val items: List<HandoverItem>)
+@Serializable data class HandoverItem(val itemId: String, val actualKg: BigDecimal)
 @Serializable data class CompleteRequest(val handoverToken: String, val actualKg: BigDecimal)
 @Serializable data class TransferDto(val id: String, val reservationId: String, val actualKg: BigDecimal, val completedAt: String, val status: String = "COMPLETED")
 @Serializable data class ImpactDto(val totalKg: BigDecimal, val transferCount: Long, val suppliedKg: BigDecimal, val receivedKg: BigDecimal)
