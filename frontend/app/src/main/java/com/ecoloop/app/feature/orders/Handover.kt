@@ -62,6 +62,17 @@ fun handoverPreview(order: OrderDto, weighed: Map<String, BigDecimal>): Handover
     return HandoverPreview(sellerAmount, (order.subtotal - sellerAmount) + (order.serviceFee - keptFee))
 }
 
+/** What the buyer sees once the seller has completed the meetup handover. */
+data class HandoverDone(val paidKg: BigDecimal, val weighedKg: BigDecimal, val charged: Long, val refund: Long)
+
+/** Summary for the buyer, or null while the order is not completed yet. */
+fun handoverDone(order: OrderDto): HandoverDone? {
+    if (order.status != "COMPLETED") return null
+    val paid = order.items.fold(BigDecimal.ZERO) { sum, item -> sum + BigDecimal.valueOf(item.kg) }
+    val weighed = order.items.fold(BigDecimal.ZERO) { sum, item -> sum + BigDecimal.valueOf(item.actualKg ?: item.kg) }
+    return HandoverDone(paid, weighed, (order.total - order.refundedAmount).coerceAtLeast(0), order.refundedAmount)
+}
+
 /** Money the seller actually received: the weighed amount for meetups, the subtotal otherwise. */
 fun releasedAmount(order: OrderDto): Long {
     if (order.items.none { it.actualKg != null }) return order.subtotal

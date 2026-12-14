@@ -121,6 +121,7 @@ fun OrderDetailScreen(
         )
     }
     state.qr?.let { OrderQrDialog(it, busy = state.busy, onRenew = viewModel::showQr, onDismiss = viewModel::dismissQr) }
+    state.handoverDone?.let { HandoverDoneDialog(it, onDismiss = viewModel::dismissHandoverDone) }
     if (state.scanning) {
         QrScannerDialog(onTokenScanned = viewModel::onTokenScanned, onManualEntry = viewModel::openManualEntry, onDismiss = viewModel::dismissScan)
     }

@@ -15,6 +15,8 @@ import com.ecoloop.app.data.repository.DataChanges
 import com.ecoloop.app.data.repository.toUserMessage
 import com.ecoloop.app.ui.UiState
 import com.ecoloop.app.ui.navigation.Routes
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.channels.Channel
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.Flow
@@ -37,6 +39,8 @@ data class OrderDetailUiState(
     val scanning: Boolean = false,
     /** Seller's weigh-and-complete form while it is open. */
     val handoverForm: HandoverForm? = null,
+    /** Buyer's notice after the seller completed the handover while the QR was shown. */
+    val handoverDone: HandoverDone? = null,
 ) {
     val isBuyer: Boolean get() = (order as? UiState.Success)?.data?.buyerId == currentUserId
 }
@@ -45,12 +49,14 @@ class OrderDetailViewModel(
     savedStateHandle: SavedStateHandle,
     private val checkout: CheckoutRepository,
     auth: AuthRepository,
-    changes: DataChanges,
+    private val changes: DataChanges,
 ) : ViewModel() {
     private val orderId: String = checkNotNull(savedStateHandle[Routes.ORDER_ARG_ID])
 
     private val _state = MutableStateFlow(OrderDetailUiState(currentUserId = auth.user.value?.id))
     val state: StateFlow<OrderDetailUiState> = _state.asStateFlow()
+
+    private var handoverWatch: Job? = null
 
     private val _messages = Channel<String>(Channel.BUFFERED)
     val messages: Flow<String> = _messages.receiveAsFlow()
@@ -98,6 +104,7 @@ class OrderDetailViewModel(
             try {
                 val token = checkout.handoverToken(order.id)
                 _state.update { it.copy(qr = HandoverQr(token.token, token.expiresAt)) }
+                watchHandover()
             } catch (e: Exception) {
                 _messages.send(e.toUserMessage())
             } finally {
@@ -106,10 +113,29 @@ class OrderDetailViewModel(
         }
     }
 
+    /** While the QR is shown, checks the order so the buyer sees the seller's scan without refreshing. */
+    private fun watchHandover() {
+        if (handoverWatch?.isActive == true) return
+        handoverWatch = viewModelScope.launch {
+            while (_state.value.qr != null) {
+                delay(HANDOVER_POLL_MS)
+                // A failed check (flaky connection) is retried on the next tick.
+                val latest = try { checkout.order(orderId) } catch (e: CancellationException) { throw e } catch (_: Exception) { continue }
+                if (_state.value.qr == null) break
+                if (latest.status == "CONFIRMED") continue
+                _state.update { it.copy(qr = null, order = UiState.Success(latest), handoverDone = handoverDone(latest)) }
+                changes.notifyChanged()
+            }
+        }
+    }
+
     fun dismissQr() {
+        handoverWatch?.cancel()
         _state.update { it.copy(qr = null) }
         load()
     }
+
+    fun dismissHandoverDone() = _state.update { it.copy(handoverDone = null) }
 
     fun onTokenScanned(token: String) = openHandoverForm(token)
 
@@ -186,6 +212,7 @@ class OrderDetailViewModel(
 
     companion object {
         private const val TRACKING_REFRESH_MS = 15_000L
+        private const val HANDOVER_POLL_MS = 3_000L
 
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {

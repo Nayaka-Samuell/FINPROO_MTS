@@ -33,6 +33,23 @@ class HandoverTest {
         assertEquals(27_000, releasedAmount(weighed))
     }
 
+    @Test fun buyerSummaryOnlyExistsOnceCompleted() {
+        assertNull(handoverDone(order))
+        val done = order.copy(
+            status = "COMPLETED",
+            items = listOf(items[0].copy(actualKg = 1.5), items[1].copy(actualKg = 3.0)),
+            refundedAmount = 4_259,
+        )
+        val summary = handoverDone(done)
+        assertEquals(0, BigDecimal("5").compareTo(summary?.paidKg))
+        assertEquals(0, BigDecimal("4.5").compareTo(summary?.weighedKg))
+        assertEquals(28_741L, summary?.charged)
+        assertEquals(4_259L, summary?.refund)
+        val exact = handoverDone(order.copy(status = "COMPLETED"))
+        assertEquals(0, exact?.paidKg?.compareTo(exact.weighedKg))
+        assertEquals(0L, exact?.refund)
+    }
+
     @Test fun formStartsWithThePaidWeightAndNeedsAToken() {
         val form = HandoverForm(items)
         assertEquals("2", form.weights["i1"])

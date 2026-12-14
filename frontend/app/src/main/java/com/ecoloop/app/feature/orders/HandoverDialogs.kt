@@ -94,6 +94,30 @@ fun OrderQrDialog(qr: HandoverQr, busy: Boolean, onRenew: () -> Unit, onDismiss:
     )
 }
 
+/** Buyer's confirmation that the seller scanned the QR and the order is settled. */
+@Composable
+fun HandoverDoneDialog(done: HandoverDone, onDismiss: () -> Unit) {
+    AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text("Serah terima selesai") },
+        text = {
+            Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+                Text("Penjual sudah memindai QR kamu. Pesanan selesai.")
+                if (done.weighedKg.compareTo(done.paidKg) != 0) {
+                    Text("Ditimbang ${formatKg(done.weighedKg.toDouble())} dari ${formatKg(done.paidKg.toDouble())} yang dibayar.")
+                } else {
+                    Text("Berat sesuai: ${formatKg(done.weighedKg.toDouble())}.")
+                }
+                Text("Total dibayar: ${formatRupiah(done.charged)}", style = MaterialTheme.typography.titleSmall)
+                if (done.refund > 0) {
+                    Text("Selisih ${formatRupiah(done.refund)} dikembalikan ke kamu.", color = MaterialTheme.colorScheme.primary)
+                }
+            }
+        },
+        confirmButton = { TextButton(onClick = onDismiss) { Text("OK") } },
+    )
+}
+
 /** Seller's form: token plus the weighed kg of every item, with a live money preview. */
 @Composable
 fun HandoverFormDialog(
