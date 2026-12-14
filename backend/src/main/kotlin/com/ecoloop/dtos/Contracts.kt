@@ -177,32 +177,27 @@ object DecimalSerializer : KSerializer<BigDecimal> {
 @Serializable data class PayRequest(val method: String, val simulateOutcome: String)
 @Serializable data class PaymentDto(val reference: String, val method: String, val status: String, val amount: Long, val createdAt: String)
 @Serializable data class PayResultDto(val checkout: CheckoutDto, val payment: PaymentDto?)
-@Serializable data class ReservationCreate(val listingId: String, val requestedKg: BigDecimal)
-@Serializable data class ReservationDto(
-    val id: String,
-    val listingId: String,
-    val receiverId: String,
-    val supplierId: String,
-    val requestedKg: BigDecimal,
-    val reservedKg: BigDecimal,
-    val status: String,
-    val createdAt: String,
-    val updatedAt: String,
-    val transferId: String? = null,
-    val listingTitle: String = "Material",
-    val categoryName: String = "Kategori",
-    val listingDistrict: String = "Jakarta",
-    val supplierName: String = "Penyedia",
-    val receiverName: String = "Penerima",
-    val actualKg: BigDecimal? = null,
-    val completedAt: String? = null
-)
 @Serializable data class TokenDto(val token: String, val expiresAt: String)
 /** Seller closes a MEETUP order: the buyer's QR token plus the weighed kg of every order item. */
 @Serializable data class HandoverRequest(val token: String, val items: List<HandoverItem>)
 @Serializable data class HandoverItem(val itemId: String, val actualKg: BigDecimal)
-@Serializable data class CompleteRequest(val handoverToken: String, val actualKg: BigDecimal)
-@Serializable data class TransferDto(val id: String, val reservationId: String, val actualKg: BigDecimal, val completedAt: String, val status: String = "COMPLETED")
-@Serializable data class ImpactDto(val totalKg: BigDecimal, val transferCount: Long, val suppliedKg: BigDecimal, val receivedKg: BigDecimal)
-@Serializable data class FeedbackRequest(val status: String)
-@Serializable data class FeedbackDto(val id: String, val transferId: String, val status: String, val reportedAt: String)
+/** Kg that changed hands in COMPLETED orders: weighed kg for meetups, ordered kg for shipped orders. */
+@Serializable data class ImpactDto(val totalKg: BigDecimal, val completedOrders: Long, val soldKg: BigDecimal, val boughtKg: BigDecimal)
+/** A seller's simulated money: held until handover is proven, then available. */
+@Serializable data class BalanceDto(val held: Long, val available: Long, val orders: List<BalanceOrderDto>)
+@Serializable data class BalanceOrderDto(
+    val orderId: String,
+    /** First item title plus "+N lainnya" when the order has more items. */
+    val title: String,
+    val buyerName: String,
+    val method: String,
+    val status: String,
+    val subtotal: Long,
+    /** Still held for this order (0 once released or refunded). */
+    val held: Long,
+    /** Released to the seller for this order. */
+    val released: Long,
+    /** Returned to the buyer for this order, including any weight difference. */
+    val refunded: Long,
+    val updatedAt: String
+)

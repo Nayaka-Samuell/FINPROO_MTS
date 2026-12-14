@@ -34,15 +34,6 @@ object ListingPhotos : UUIDTable("listing_photos") {
     val imageUrl = varchar("image_url", 2048)
     val sortOrder = integer("sort_order")
 }
-object Reservations : UUIDTable("reservations") {
-    val listingId = reference("listing_id", Listings)
-    val receiverId = reference("receiver_id", Users)
-    val requestedKg = decimal("requested_kg", 10, 2)
-    val reservedKg = decimal("reserved_kg", 10, 2)
-    val status = varchar("status", 20)
-    val createdAt = long("created_at")
-    val updatedAt = long("updated_at")
-}
 object CartItems : UUIDTable("cart_items") {
     val buyerId = reference("buyer_id", Users)
     val listingId = reference("listing_id", Listings)
@@ -131,20 +122,4 @@ object OrderHandoverTokens : UUIDTable("order_handover_tokens") {
     val tokenHash = varchar("token_hash", 64)
     val expiresAt = long("expires_at")
     val usedAt = long("used_at").nullable()
-}
-object HandoverTokens : UUIDTable("handover_tokens") {
-    val reservationId = reference("reservation_id", Reservations).uniqueIndex()
-    val tokenHash = varchar("token_hash", 64)
-    val expiresAt = long("expires_at")
-    val usedAt = long("used_at").nullable()
-}
-object Transfers : UUIDTable("transfers") {
-    val reservationId = reference("reservation_id", Reservations).uniqueIndex()
-    val actualKg = decimal("actual_kg", 10, 2)
-    val completedAt = long("completed_at")
-}
-object ReuseFeedback : UUIDTable("reuse_feedback") {
-    val transferId = reference("transfer_id", Transfers).uniqueIndex()
-    val status = varchar("status", 20)
-    val reportedAt = long("reported_at")
 }

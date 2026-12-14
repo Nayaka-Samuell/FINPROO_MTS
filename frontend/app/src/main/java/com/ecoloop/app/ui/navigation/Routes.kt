@@ -19,6 +19,7 @@ object Routes {
     fun detail(id: String) = "detail/$id"
 
     const val CART = "cart"
+    const val BALANCE = "balance"
 
     const val ORDER_ARG_ID = "orderId"
     const val ORDER_DETAIL = "orders/{$ORDER_ARG_ID}"

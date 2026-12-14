@@ -29,8 +29,8 @@ fun Application.module(env: Map<String, String> = System.getenv()) {
     val stageMs = env["COURIER_STAGE_SECONDS"]?.toLongOrNull()?.takeIf { it > 0 }?.times(1000) ?: ShippingService.DEFAULT_STAGE_MS
     val shipping = ShippingService(repository, stageMs)
     configureRoutes(
-        AuthService(repository, jwt), CatalogService(repository), ReservationService(repository),
-        CartService(repository), checkouts, fulfilment, shipping, HandoverService(repository, gateway),
+        AuthService(repository, jwt), CatalogService(repository),
+        CartService(repository), checkouts, fulfilment, shipping, HandoverService(repository, gateway), AccountService(repository),
     )
     if (env["SCHEDULER"] != "off") startScheduler(checkouts, fulfilment, shipping)
 }

@@ -1,13 +1,13 @@
 package com.ecoloop.app.data.remote
 
 import com.ecoloop.app.data.remote.dto.AuthResponse
+import com.ecoloop.app.data.remote.dto.BalanceDto
 import com.ecoloop.app.data.remote.dto.CartDto
 import com.ecoloop.app.data.remote.dto.CartItemPut
 import com.ecoloop.app.data.remote.dto.CategoryDto
 import com.ecoloop.app.data.remote.dto.CheckoutDto
 import com.ecoloop.app.data.remote.dto.CheckoutQuoteDto
 import com.ecoloop.app.data.remote.dto.CheckoutRequest
-import com.ecoloop.app.data.remote.dto.CompleteRequest
 import com.ecoloop.app.data.remote.dto.DataResponse
 import com.ecoloop.app.data.remote.dto.HandoverRequest
 import com.ecoloop.app.data.remote.dto.ImpactDto
@@ -19,10 +19,7 @@ import com.ecoloop.app.data.remote.dto.OrderDto
 import com.ecoloop.app.data.remote.dto.PayRequest
 import com.ecoloop.app.data.remote.dto.PayResultDto
 import com.ecoloop.app.data.remote.dto.RegisterRequest
-import com.ecoloop.app.data.remote.dto.ReservationDto
-import com.ecoloop.app.data.remote.dto.ReservationRequest
 import com.ecoloop.app.data.remote.dto.TokenDto
-import com.ecoloop.app.data.remote.dto.TransferDto
 import com.ecoloop.app.data.remote.dto.User
 import retrofit2.http.Body
 import retrofit2.http.DELETE
@@ -62,26 +59,6 @@ interface EcoApi {
     @POST("listings")
     suspend fun createListing(@Body body: ListingCreateRequest): DataResponse<ListingDto>
 
-    @POST("reservations")
-    suspend fun reserve(@Body body: ReservationRequest): DataResponse<ReservationDto>
-
-    @GET("reservations")
-    suspend fun reservations(@Query("view") view: String): DataResponse<List<ReservationDto>>
-
-    @POST("reservations/{id}/approve")
-    suspend fun approve(@Path("id") id: String): DataResponse<ReservationDto>
-
-    @POST("reservations/{id}/reject")
-    suspend fun reject(@Path("id") id: String): DataResponse<ReservationDto>
-
-    @POST("reservations/{id}/cancel")
-    suspend fun cancel(@Path("id") id: String): DataResponse<ReservationDto>
-
-    @POST("reservations/{id}/handover-token")
-    suspend fun handoverToken(@Path("id") id: String): DataResponse<TokenDto>
-
-    @POST("reservations/{id}/complete")
-    suspend fun complete(@Path("id") id: String, @Body body: CompleteRequest): DataResponse<TransferDto>
 
     @GET("cart")
     suspend fun cart(): DataResponse<CartDto>
@@ -139,4 +116,7 @@ interface EcoApi {
 
     @GET("impact/me")
     suspend fun impact(): DataResponse<ImpactDto>
+
+    @GET("me/balance")
+    suspend fun balance(): DataResponse<BalanceDto>
 }

@@ -1,4 +1,4 @@
-package com.ecoloop.app.feature.activity.scan
+package com.ecoloop.app.feature.orders.scan
 
 import android.Manifest
 import android.content.pm.PackageManager

@@ -9,11 +9,11 @@ import com.ecoloop.app.appContainer
 import com.ecoloop.app.data.remote.dto.CategoryDto
 import com.ecoloop.app.data.remote.dto.ListingDto
 import com.ecoloop.app.data.remote.dto.User
+import com.ecoloop.app.data.repository.AccountRepository
 import com.ecoloop.app.data.repository.AuthRepository
 import com.ecoloop.app.data.repository.CartRepository
 import com.ecoloop.app.data.repository.CatalogRepository
 import com.ecoloop.app.data.repository.DataChanges
-import com.ecoloop.app.data.repository.ReservationRepository
 import com.ecoloop.app.data.repository.toUserMessage
 import com.ecoloop.app.ui.UiState
 import kotlinx.coroutines.CancellationException
@@ -53,7 +53,7 @@ private const val SEARCH_DEBOUNCE_MS = 350L
 class HomeViewModel(
     private val auth: AuthRepository,
     private val catalog: CatalogRepository,
-    private val reservations: ReservationRepository,
+    private val account: AccountRepository,
     private val cart: CartRepository,
     changes: DataChanges,
 ) : ViewModel() {
@@ -137,7 +137,7 @@ class HomeViewModel(
         }
         viewModelScope.launch { runCatching { auth.refreshUser() } }
         viewModelScope.launch {
-            runCatching { reservations.impact() }
+            runCatching { account.impact() }
                 .onSuccess { impact -> _state.update { it.copy(impactKg = impact.totalKg) } }
         }
     }
@@ -169,7 +169,7 @@ class HomeViewModel(
                 HomeViewModel(
                     container.authRepository,
                     container.catalogRepository,
-                    container.reservationRepository,
+                    container.accountRepository,
                     container.cartRepository,
                     container.dataChanges,
                 )

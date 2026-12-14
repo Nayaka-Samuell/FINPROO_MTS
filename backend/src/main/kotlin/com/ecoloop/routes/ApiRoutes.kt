@@ -18,12 +18,12 @@ private fun ApplicationCall.resourceId(): UUID = uuid(parameters["id"] ?: invali
 fun Application.configureRoutes(
     auth: AuthService,
     catalog: CatalogService,
-    reservations: ReservationService,
     cart: CartService,
     checkouts: CheckoutService,
     fulfilment: FulfilmentService,
     shipping: ShippingService,
     handover: HandoverService,
+    account: AccountService,
 ) {
     routing {
         route("/api/v1") {
@@ -41,17 +41,11 @@ fun Application.configureRoutes(
             get("/listings/{id}") { call.respond(DataResponse(catalog.detail(call.resourceId()))) }
             authenticate("jwt") {
                 get("/me") { call.respond(DataResponse(auth.me(call.userId()))) }
+                get("/me/balance") { call.respond(DataResponse(account.balance(call.userId()))) }
                 patch("/me") { call.respond(DataResponse(auth.patch(call.userId(), call.receive<ProfilePatch>()))) }
                 post("/listings") { call.respond(HttpStatusCode.Created, DataResponse(catalog.create(call.userId(), call.receive<ListingCreate>()))) }
                 patch("/listings/{id}") { call.respond(DataResponse(catalog.patch(call.userId(), call.resourceId(), call.receive<ListingPatch>()))) }
                 delete("/listings/{id}") { call.respond(DataResponse(catalog.delete(call.userId(), call.resourceId()))) }
-                post("/reservations") { call.respond(HttpStatusCode.Created, DataResponse(reservations.create(call.userId(), call.receive<ReservationCreate>()))) }
-                get("/reservations") { call.respond(DataResponse(reservations.list(call.userId(), call.request.queryParameters["view"]))) }
-                post("/reservations/{id}/approve") { call.respond(DataResponse(reservations.approve(call.userId(), call.resourceId()))) }
-                post("/reservations/{id}/reject") { call.respond(DataResponse(reservations.reject(call.userId(), call.resourceId()))) }
-                post("/reservations/{id}/cancel") { call.respond(DataResponse(reservations.cancel(call.userId(), call.resourceId()))) }
-                post("/reservations/{id}/handover-token") { call.respond(DataResponse(reservations.handover(call.userId(), call.resourceId()))) }
-                post("/reservations/{id}/complete") { call.respond(DataResponse(reservations.complete(call.userId(), call.resourceId(), call.receive<CompleteRequest>()))) }
                 get("/cart") { call.respond(DataResponse(cart.get(call.userId()))) }
                 put("/cart/items/{id}") { call.respond(DataResponse(cart.put(call.userId(), call.resourceId(), call.receive<CartItemPut>().kg))) }
                 delete("/cart/items/{id}") { call.respond(DataResponse(cart.remove(call.userId(), call.resourceId()))) }
@@ -72,8 +66,7 @@ fun Application.configureRoutes(
                 post("/orders/{id}/handover-token") { call.respond(DataResponse(handover.token(call.userId(), call.resourceId()))) }
                 post("/orders/{id}/handover") { call.respond(DataResponse(handover.complete(call.userId(), call.resourceId(), call.receive<HandoverRequest>()))) }
                 get("/orders/{id}") { call.respond(DataResponse(checkouts.order(call.userId(), call.resourceId()))) }
-                get("/impact/me") { call.respond(DataResponse(reservations.impact(call.userId()))) }
-                post("/transfers/{id}/feedback") { call.respond(DataResponse(reservations.feedback(call.userId(), call.resourceId(), call.receive<FeedbackRequest>()))) }
+                get("/impact/me") { call.respond(DataResponse(account.impact(call.userId()))) }
             }
         }
     }

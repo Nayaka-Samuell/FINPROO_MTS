@@ -13,7 +13,9 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.automirrored.filled.Logout
+import androidx.compose.material.icons.filled.AccountBalanceWallet
 import androidx.compose.material.icons.filled.Email
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material3.AlertDialog
@@ -37,14 +39,20 @@ import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ecoloop.app.BuildConfig
+import com.ecoloop.app.data.remote.dto.BalanceDto
 import com.ecoloop.app.data.remote.dto.User
 import com.ecoloop.app.ui.UiState
 import com.ecoloop.app.ui.components.ErrorPanel
 import com.ecoloop.app.ui.components.SkeletonLine
+import com.ecoloop.app.ui.formatRupiah
 
 @Composable
-fun ProfileScreen(viewModel: ProfileViewModel = viewModel(factory = ProfileViewModel.Factory)) {
+fun ProfileScreen(
+    onOpenBalance: () -> Unit,
+    viewModel: ProfileViewModel = viewModel(factory = ProfileViewModel.Factory),
+) {
     val user by viewModel.user.collectAsStateWithLifecycle()
+    val balance by viewModel.balance.collectAsStateWithLifecycle()
     var confirmLogout by remember { mutableStateOf(false) }
 
     Column(
@@ -62,6 +70,8 @@ fun ProfileScreen(viewModel: ProfileViewModel = viewModel(factory = ProfileViewM
             is UiState.Success -> ProfileCard(current.data)
         }
 
+        BalanceSummaryCard(balance, onClick = onOpenBalance)
+
         OutlinedButton(
             onClick = { confirmLogout = true },
             modifier = Modifier.fillMaxWidth(),
@@ -74,7 +84,7 @@ fun ProfileScreen(viewModel: ProfileViewModel = viewModel(factory = ProfileViewM
         }
 
         Text(
-            "EcoLoop v${BuildConfig.VERSION_NAME} · Pilot DKI Jakarta",
+            "EcoLoop v${BuildConfig.VERSION_NAME} · DKI Jakarta & Bandung Raya",
             style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant,
             modifier = Modifier.align(Alignment.CenterHorizontally),
@@ -94,6 +104,30 @@ fun ProfileScreen(viewModel: ProfileViewModel = viewModel(factory = ProfileViewM
             },
             dismissButton = { TextButton(onClick = { confirmLogout = false }) { Text("Batal") } },
         )
+    }
+}
+
+/** Tappable summary of the seller balance; opens the detailed balance screen. */
+@Composable
+private fun BalanceSummaryCard(balance: BalanceDto?, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth(),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
+        shape = MaterialTheme.shapes.large,
+    ) {
+        Row(Modifier.padding(20.dp), verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.AccountBalanceWallet, contentDescription = null, tint = MaterialTheme.colorScheme.primary)
+            Column(Modifier.weight(1f).padding(horizontal = 14.dp)) {
+                Text("Saldo penjual (simulasi)", style = MaterialTheme.typography.titleSmall)
+                Text(
+                    balance?.let { "Cair ${formatRupiah(it.available)} · Ditahan ${formatRupiah(it.held)}" } ?: "Lihat dana dari penjualanmu",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            Icon(Icons.AutoMirrored.Filled.KeyboardArrowRight, contentDescription = "Buka saldo")
+        }
     }
 }
 

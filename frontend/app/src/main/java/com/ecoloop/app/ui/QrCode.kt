@@ -1,4 +1,4 @@
-package com.ecoloop.app.feature.activity
+package com.ecoloop.app.ui
 
 import android.graphics.Bitmap
 import android.graphics.Color

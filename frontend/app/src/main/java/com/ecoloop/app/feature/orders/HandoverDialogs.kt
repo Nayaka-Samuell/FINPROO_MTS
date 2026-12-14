@@ -28,7 +28,7 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import com.ecoloop.app.data.remote.dto.OrderDto
-import com.ecoloop.app.feature.activity.createQrBitmap
+import com.ecoloop.app.ui.createQrBitmap
 import com.ecoloop.app.ui.components.EcoField
 import com.ecoloop.app.ui.formatKg
 import com.ecoloop.app.ui.formatRupiah

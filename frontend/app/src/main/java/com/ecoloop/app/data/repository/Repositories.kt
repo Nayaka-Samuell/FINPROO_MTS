@@ -3,15 +3,12 @@ package com.ecoloop.app.data.repository
 import com.ecoloop.app.data.local.SessionStore
 import com.ecoloop.app.data.remote.EcoApi
 import com.ecoloop.app.data.remote.dto.CategoryDto
-import com.ecoloop.app.data.remote.dto.CompleteRequest
+import com.ecoloop.app.data.remote.dto.BalanceDto
 import com.ecoloop.app.data.remote.dto.ImpactDto
 import com.ecoloop.app.data.remote.dto.ListingCreateRequest
 import com.ecoloop.app.data.remote.dto.ListingDto
 import com.ecoloop.app.data.remote.dto.LoginRequest
 import com.ecoloop.app.data.remote.dto.RegisterRequest
-import com.ecoloop.app.data.remote.dto.ReservationDto
-import com.ecoloop.app.data.remote.dto.ReservationRequest
-import com.ecoloop.app.data.remote.dto.TokenDto
 import com.ecoloop.app.data.remote.dto.User
 import kotlinx.coroutines.flow.MutableSharedFlow
 import kotlinx.coroutines.flow.MutableStateFlow
@@ -19,7 +16,6 @@ import kotlinx.coroutines.flow.SharedFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asSharedFlow
 import kotlinx.coroutines.flow.asStateFlow
-import java.math.BigDecimal
 
 /** Pilot districts in DKI Jakarta and Bandung Raya; must match the backend list. */
 val DISTRICTS = listOf(
@@ -89,32 +85,9 @@ class CatalogRepository(
         api.createListing(body).data.also { changes.notifyChanged() }
 }
 
-class ReservationRepository(
-    private val api: EcoApi,
-    private val changes: DataChanges,
-) {
-    suspend fun incoming(): List<ReservationDto> = api.reservations("incoming").data
-    suspend fun outgoing(): List<ReservationDto> = api.reservations("outgoing").data
-
-    suspend fun reserve(listingId: String, kg: BigDecimal) {
-        api.reserve(ReservationRequest(listingId, kg))
-        changes.notifyChanged()
-    }
-
-    suspend fun approve(id: String) = mutate { api.approve(id) }
-    suspend fun reject(id: String) = mutate { api.reject(id) }
-    suspend fun cancel(id: String) = mutate { api.cancel(id) }
-
-    suspend fun handoverToken(id: String): TokenDto = api.handoverToken(id).data
-
-    suspend fun complete(id: String, token: String, actualKg: BigDecimal) = mutate {
-        api.complete(id, CompleteRequest(token.trim(), actualKg))
-    }
-
+/** The signed-in user's own impact and seller balance. */
+class AccountRepository(private val api: EcoApi) {
     suspend fun impact(): ImpactDto = api.impact().data
 
-    private suspend fun mutate(block: suspend () -> Unit) {
-        block()
-        changes.notifyChanged()
-    }
+    suspend fun balance(): BalanceDto = api.balance().data
 }

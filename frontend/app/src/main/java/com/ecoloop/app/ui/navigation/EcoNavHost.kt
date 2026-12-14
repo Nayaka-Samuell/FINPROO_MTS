@@ -26,6 +26,7 @@ import com.ecoloop.app.feature.cart.CartScreen
 import com.ecoloop.app.feature.checkout.CheckoutScreen
 import com.ecoloop.app.feature.detail.DetailScreen
 import com.ecoloop.app.feature.home.HomeScreen
+import com.ecoloop.app.feature.balance.BalanceScreen
 import com.ecoloop.app.feature.impact.ImpactScreen
 import com.ecoloop.app.feature.listing.AddListingScreen
 import com.ecoloop.app.feature.orders.OrderDetailScreen
@@ -100,7 +101,7 @@ fun EcoLoopApp(snackbarHostState: SnackbarHostState) {
                     onPayNow = { checkoutId ->
                         navController.navigate(Routes.payment(checkoutId)) { popUpTo(Routes.HOME) }
                     },
-                    onLater = { navController.navigateToTopLevel(Routes.ORDERS) },
+                    onLater = { navController.finishFlowAt(Routes.ORDERS) },
                 )
             }
             composable(Routes.ADD_LISTING) {
@@ -127,12 +128,29 @@ fun EcoLoopApp(snackbarHostState: SnackbarHostState) {
             ) {
                 PaymentScreen(
                     onBack = { navController.popBackStack() },
-                    onDone = { navController.navigateToTopLevel(Routes.ORDERS) },
+                    onDone = { navController.finishFlowAt(Routes.ORDERS) },
                 )
             }
-            composable(Routes.IMPACT) { ImpactScreen() }
-            composable(Routes.PROFILE) { ProfileScreen() }
+            composable(Routes.IMPACT) { ImpactScreen(onOpenOrder = { id -> navController.navigate(Routes.orderDetail(id)) }) }
+            composable(Routes.PROFILE) { ProfileScreen(onOpenBalance = { navController.navigate(Routes.BALANCE) }) }
+            composable(Routes.BALANCE) {
+                BalanceScreen(
+                    onBack = { navController.popBackStack() },
+                    onOpenOrder = { id -> navController.navigate(Routes.orderDetail(id)) },
+                )
+            }
         }
+    }
+}
+
+/**
+ * Leaves a finished flow (checkout, payment) for a top-level tab. Unlike [navigateToTopLevel] the
+ * flow's screens are dropped, not saved, so tapping Beranda later does not bring the payment back.
+ */
+private fun NavHostController.finishFlowAt(route: String) {
+    navigate(route) {
+        popUpTo(graph.findStartDestination().id) { saveState = false }
+        launchSingleTop = true
     }
 }
 

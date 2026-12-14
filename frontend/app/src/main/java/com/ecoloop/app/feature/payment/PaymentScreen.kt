@@ -46,7 +46,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ecoloop.app.data.remote.dto.CheckoutDto
 import com.ecoloop.app.data.remote.dto.PaymentDto
-import com.ecoloop.app.feature.activity.createQrBitmap
+import com.ecoloop.app.ui.createQrBitmap
 import com.ecoloop.app.feature.orders.orderStatusLabel
 import com.ecoloop.app.ui.UiState
 import com.ecoloop.app.ui.components.CollectMessages

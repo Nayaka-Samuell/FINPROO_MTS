@@ -7,9 +7,10 @@ import androidx.lifecycle.viewmodel.initializer
 import androidx.lifecycle.viewmodel.viewModelFactory
 import com.ecoloop.app.appContainer
 import com.ecoloop.app.data.remote.dto.ImpactDto
-import com.ecoloop.app.data.remote.dto.ReservationDto
+import com.ecoloop.app.data.remote.dto.OrderDto
+import com.ecoloop.app.data.repository.AccountRepository
+import com.ecoloop.app.data.repository.CheckoutRepository
 import com.ecoloop.app.data.repository.DataChanges
-import com.ecoloop.app.data.repository.ReservationRepository
 import com.ecoloop.app.data.repository.toUserMessage
 import com.ecoloop.app.ui.UiState
 import kotlinx.coroutines.async
@@ -20,24 +21,40 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 
-/** Satu baris riwayat transfer selesai, dari sisi akun ini. */
-data class TransferHistoryItem(
-    val reservation: ReservationDto,
-    val supplied: Boolean,
-)
+enum class ImpactFilter(val label: String) { ALL("Semua"), SOLD("Terjual"), BOUGHT("Dibeli") }
 
-data class ImpactContent(
-    val impact: ImpactDto,
-    val history: List<TransferHistoryItem>,
-)
+/** One completed order in the impact history, from this account's side. */
+data class ImpactHistoryItem(val order: OrderDto, val sold: Boolean, val kg: Double)
+
+data class ImpactContent(val impact: ImpactDto, val history: List<ImpactHistoryItem>)
 
 data class ImpactUiState(
     val content: UiState<ImpactContent> = UiState.Loading,
+    val filter: ImpactFilter = ImpactFilter.ALL,
     val isRefreshing: Boolean = false,
-)
+) {
+    val visibleHistory: List<ImpactHistoryItem>
+        get() = (content as? UiState.Success)?.data?.history.orEmpty().filterBy(filter)
+}
+
+/** Kg that changed hands: the weighed kg for meetups, the ordered kg otherwise (same rule as the server). */
+fun handedOverKg(order: OrderDto): Double = order.items.sumOf { it.actualKg ?: it.kg }
+
+/** Completed orders only, newest first. */
+fun impactHistory(selling: List<OrderDto>, buying: List<OrderDto>): List<ImpactHistoryItem> =
+    (selling.map { ImpactHistoryItem(it, sold = true, kg = handedOverKg(it)) } + buying.map { ImpactHistoryItem(it, sold = false, kg = handedOverKg(it)) })
+        .filter { it.order.status == "COMPLETED" }
+        .sortedByDescending { it.order.completedAt ?: it.order.createdAt }
+
+fun List<ImpactHistoryItem>.filterBy(filter: ImpactFilter): List<ImpactHistoryItem> = when (filter) {
+    ImpactFilter.ALL -> this
+    ImpactFilter.SOLD -> filter { it.sold }
+    ImpactFilter.BOUGHT -> filter { !it.sold }
+}
 
 class ImpactViewModel(
-    private val reservations: ReservationRepository,
+    private val account: AccountRepository,
+    private val checkout: CheckoutRepository,
     changes: DataChanges,
 ) : ViewModel() {
 
@@ -54,6 +71,8 @@ class ImpactViewModel(
         load()
     }
 
+    fun select(filter: ImpactFilter) = _state.update { it.copy(filter = filter) }
+
     fun load() {
         viewModelScope.launch {
             if (_state.value.content !is UiState.Success) _state.update { it.copy(content = UiState.Loading) }
@@ -67,23 +86,17 @@ class ImpactViewModel(
     }
 
     private suspend fun fetch(): ImpactContent = coroutineScope {
-        val impact = async { reservations.impact() }
-        val incoming = async { reservations.incoming() }
-        val outgoing = async { reservations.outgoing() }
-        val history = (
-            incoming.await().map { TransferHistoryItem(it, supplied = true) } +
-                outgoing.await().map { TransferHistoryItem(it, supplied = false) }
-            )
-            .filter { it.reservation.status == "COMPLETED" }
-            .sortedByDescending { it.reservation.completedAt ?: it.reservation.updatedAt }
-        ImpactContent(impact.await(), history)
+        val impact = async { account.impact() }
+        val selling = async { checkout.orders(selling = true) }
+        val buying = async { checkout.orders(selling = false) }
+        ImpactContent(impact.await(), impactHistory(selling.await(), buying.await()))
     }
 
     companion object {
         val Factory: ViewModelProvider.Factory = viewModelFactory {
             initializer {
                 val container = appContainer
-                ImpactViewModel(container.reservationRepository, container.dataChanges)
+                ImpactViewModel(container.accountRepository, container.checkoutRepository, container.dataChanges)
             }
         }
     }

@@ -60,65 +60,59 @@ class ApiTest {
         assertEquals(HttpStatusCode.BadRequest, client.get("/api/v1/listings?limit=101").status)
     }
 
-    @Test fun `full API flow returns inventory transfers feedback and impact`() = testApplication {
+    @Test fun `full API flow sells by meetup and reports impact and balance`() = testApplication {
         application { module(env()) }
-        val (supplier, _) = register("supplier@example.com", "Penyedia Kain")
-        val (receiver, _) = register("receiver@example.com", "Pengrajin")
-        val categoryResponse = client.get("/api/v1/categories")
-        assertEquals(4, categoryResponse.json().getValue("data").jsonArray.size)
+        val (seller, sellerId) = register("supplier@example.com", "Penyedia Kain")
+        val (buyer, _) = register("receiver@example.com", "Pengrajin")
+        val (stranger, _) = register("stranger@example.com")
+        assertEquals(4, client.get("/api/v1/categories").json().getValue("data").jsonArray.size)
         val listing = client.post("/api/v1/listings") {
-            bearerAuth(supplier); contentType(ContentType.Application.Json)
+            bearerAuth(seller); contentType(ContentType.Application.Json)
             setBody("""{"categoryId":"00000000-0000-0000-0000-000000000001","title":"Kain perca bersih","description":"Untuk kerajinan non-B3","totalKg":10.00,"district":"Jakarta Selatan","pricePerKg":8000,"minOrderKg":1.00,"photos":["https://example.com/material.jpg"]}""")
         }
         assertEquals(HttpStatusCode.Created, listing.status, listing.bodyAsText())
         val listingId = listing.data().string("id")
         assertEquals("Kain Perca", listing.data().string("categoryName"))
-        fun assertProjection(data: JsonObject) {
-            assertEquals("Kain perca bersih", data.string("listingTitle"))
-            assertEquals("Kain Perca", data.string("categoryName"))
-            assertEquals("Jakarta Selatan", data.string("listingDistrict"))
-            assertEquals("Penyedia Kain", data.string("supplierName"))
-            assertEquals("Pengrajin", data.string("receiverName"))
+
+        val checkout = client.post("/api/v1/checkouts") {
+            bearerAuth(buyer); contentType(ContentType.Application.Json); header("Idempotency-Key", "api-meetup-1")
+            setBody("""{"items":[{"listingId":"$listingId","kg":4}],"methods":{"$sellerId":"MEETUP"}}""")
         }
-        val reservation = client.post("/api/v1/reservations") {
-            bearerAuth(receiver); contentType(ContentType.Application.Json); setBody("""{"listingId":"$listingId","requestedKg":4.00}""")
+        assertEquals(HttpStatusCode.Created, checkout.status, checkout.bodyAsText())
+        val checkoutId = checkout.data().string("id")
+        val orderId = checkout.data().getValue("orders").jsonArray.single().jsonObject.string("id")
+        val paid = client.post("/api/v1/checkouts/$checkoutId/pay") {
+            bearerAuth(buyer); contentType(ContentType.Application.Json); setBody("""{"method":"QRIS","simulateOutcome":"SUCCESS"}""")
         }
-        assertEquals(HttpStatusCode.Created, reservation.status, reservation.bodyAsText())
-        val reservationId = reservation.data().string("id")
-        assertEquals("REQUESTED", reservation.data().string("status"))
-        assertProjection(reservation.data())
-        assertFalse(reservation.bodyAsText().contains("password"))
-        val denied = client.post("/api/v1/reservations/$reservationId/approve") { bearerAuth(receiver) }
-        assertEquals(HttpStatusCode.Forbidden, denied.status)
-        val approved = client.post("/api/v1/reservations/$reservationId/approve") { bearerAuth(supplier) }
-        assertEquals(HttpStatusCode.OK, approved.status)
-        assertProjection(approved.data())
-        val incoming = client.get("/api/v1/reservations?view=incoming") { bearerAuth(supplier) }
-        assertProjection(incoming.json().getValue("data").jsonArray.single().jsonObject)
-        val tokenResponse = client.post("/api/v1/reservations/$reservationId/handover-token") { bearerAuth(receiver) }
-        val handoverToken = tokenResponse.data().string("token")
-        val complete = client.post("/api/v1/reservations/$reservationId/complete") {
-            bearerAuth(supplier); contentType(ContentType.Application.Json); setBody("""{"handoverToken":"$handoverToken","actualKg":3.80}""")
+        assertEquals("PAID", paid.data().getValue("checkout").jsonObject.string("status"))
+        assertEquals(HttpStatusCode.OK, client.post("/api/v1/orders/$orderId/confirm") { bearerAuth(seller) }.status)
+        assertEquals("32000", client.get("/api/v1/me/balance") { bearerAuth(seller) }.data().string("held"))
+
+        assertEquals(HttpStatusCode.Forbidden, client.post("/api/v1/orders/$orderId/handover-token") { bearerAuth(seller) }.status)
+        val token = client.post("/api/v1/orders/$orderId/handover-token") { bearerAuth(buyer) }.data().string("token")
+        val itemId = client.get("/api/v1/orders/$orderId") { bearerAuth(seller) }.data().getValue("items").jsonArray.single().jsonObject.string("id")
+        val done = client.post("/api/v1/orders/$orderId/handover") {
+            bearerAuth(seller); contentType(ContentType.Application.Json)
+            setBody("""{"token":"$token","items":[{"itemId":"$itemId","actualKg":3.80}]}""")
         }
-        assertEquals(HttpStatusCode.OK, complete.status, complete.bodyAsText())
-        val transferId = complete.data().string("id")
-        assertEquals(reservationId, complete.data().string("reservationId"))
-        val outgoing = client.get("/api/v1/reservations?view=outgoing") { bearerAuth(receiver) }
-        val completedReservation = outgoing.json().getValue("data").jsonArray.single().jsonObject
-        assertProjection(completedReservation)
-        assertEquals("COMPLETED", completedReservation.string("status"))
-        assertEquals(transferId, completedReservation.string("transferId"))
-        val stock = client.get("/api/v1/listings/$listingId").data().getValue("availableKg").jsonPrimitive.content.toBigDecimal()
-        assertEquals("6.20".toBigDecimal(), stock)
-        val impact = client.get("/api/v1/impact/me") { bearerAuth(supplier) }
-        assertEquals("3.80".toBigDecimal(), impact.data().string("totalKg").toBigDecimal())
-        assertEquals("1", impact.data().string("transferCount"))
-        val feedback = client.post("/api/v1/transfers/$transferId/feedback") {
-            bearerAuth(receiver); contentType(ContentType.Application.Json); setBody("""{"status":"USED"}""")
-        }
-        assertEquals(HttpStatusCode.OK, feedback.status, feedback.bodyAsText())
-        assertEquals("USED", feedback.data().string("status"))
-        assertEquals(HttpStatusCode.OK, client.delete("/api/v1/listings/$listingId") { bearerAuth(supplier) }.status)
+        assertEquals(HttpStatusCode.OK, done.status, done.bodyAsText())
+        assertEquals("COMPLETED", done.data().string("status"))
+        assertFalse(done.bodyAsText().contains(token))
+        assertEquals("6.20".toBigDecimal(), client.get("/api/v1/listings/$listingId").data().string("availableKg").toBigDecimal())
+
+        val sellerImpact = client.get("/api/v1/impact/me") { bearerAuth(seller) }.data()
+        assertEquals("3.80".toBigDecimal(), sellerImpact.string("soldKg").toBigDecimal())
+        assertEquals("1", sellerImpact.string("completedOrders"))
+        assertEquals("3.80".toBigDecimal(), client.get("/api/v1/impact/me") { bearerAuth(buyer) }.data().string("boughtKg").toBigDecimal())
+        assertEquals("0.00".toBigDecimal(), client.get("/api/v1/impact/me") { bearerAuth(stranger) }.data().string("totalKg").toBigDecimal())
+
+        val balance = client.get("/api/v1/me/balance") { bearerAuth(seller) }.data()
+        assertEquals("0", balance.string("held"))
+        assertEquals("30400", balance.string("available"))
+        assertEquals(orderId, balance.getValue("orders").jsonArray.single().jsonObject.string("orderId"))
+        assertEquals(0, client.get("/api/v1/me/balance") { bearerAuth(stranger) }.data().getValue("orders").jsonArray.size)
+        assertEquals(HttpStatusCode.Unauthorized, client.get("/api/v1/me/balance").status)
+        assertEquals(HttpStatusCode.NotFound, client.post("/api/v1/reservations") { bearerAuth(buyer) }.status)
     }
 
     @Test fun `listing category UUID filter and projections work with other filters and pagination`() = testApplication {

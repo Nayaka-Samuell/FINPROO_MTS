@@ -49,26 +49,6 @@ data class ListingPage(
     val total: Long,
 )
 
-data class ReservationDto(
-    val id: String,
-    val listingId: String,
-    val receiverId: String,
-    val supplierId: String,
-    val requestedKg: Double,
-    val reservedKg: Double,
-    val status: String,
-    val createdAt: String,
-    val updatedAt: String,
-    val transferId: String?,
-    val listingTitle: String?,
-    val categoryName: String?,
-    val listingDistrict: String?,
-    val supplierName: String?,
-    val receiverName: String?,
-    val actualKg: Double?,
-    val completedAt: String?,
-)
-
 data class TokenDto(val token: String, val expiresAt: String)
 
 /** Seller closes a meetup order with the buyer's QR token and the weighed kg of every item. */
@@ -76,18 +56,28 @@ data class HandoverRequest(val token: String, val items: List<HandoverItem>)
 
 data class HandoverItem(val itemId: String, val actualKg: BigDecimal)
 
-data class TransferDto(
-    val id: String,
-    val reservationId: String,
-    val actualKg: Double,
-    val completedAt: String,
-)
-
+/** Kg that changed hands in the user's completed orders. */
 data class ImpactDto(
     val totalKg: Double,
-    val transferCount: Long,
-    val suppliedKg: Double,
-    val receivedKg: Double,
+    val completedOrders: Long,
+    val soldKg: Double,
+    val boughtKg: Double,
+)
+
+/** A seller's simulated money: held until handover is proven, then available. */
+data class BalanceDto(val held: Long, val available: Long, val orders: List<BalanceOrderDto>)
+
+data class BalanceOrderDto(
+    val orderId: String,
+    val title: String,
+    val buyerName: String,
+    val method: String,
+    val status: String,
+    val subtotal: Long,
+    val held: Long,
+    val released: Long,
+    val refunded: Long,
+    val updatedAt: String,
 )
 
 data class AuthResponse(val token: String, val user: User)
@@ -234,7 +224,3 @@ data class PayRequest(val method: String, val simulateOutcome: String)
 data class PaymentDto(val reference: String, val method: String, val status: String, val amount: Long, val createdAt: String)
 
 data class PayResultDto(val checkout: CheckoutDto, val payment: PaymentDto?)
-
-data class ReservationRequest(val listingId: String, val requestedKg: BigDecimal)
-
-data class CompleteRequest(val handoverToken: String, val actualKg: BigDecimal)

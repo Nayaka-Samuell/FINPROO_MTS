@@ -23,6 +23,7 @@ import androidx.compose.material.icons.filled.History
 import androidx.compose.material3.Card
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -38,6 +39,7 @@ import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
+import com.ecoloop.app.feature.orders.itemsSummary
 import com.ecoloop.app.ui.UiState
 import com.ecoloop.app.ui.components.EcoEmptyState
 import com.ecoloop.app.ui.components.ErrorPanel
@@ -50,7 +52,10 @@ import com.ecoloop.app.ui.theme.EcoPrimary
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun ImpactScreen(viewModel: ImpactViewModel = viewModel(factory = ImpactViewModel.Factory)) {
+fun ImpactScreen(
+    onOpenOrder: (String) -> Unit,
+    viewModel: ImpactViewModel = viewModel(factory = ImpactViewModel.Factory),
+) {
     val state by viewModel.state.collectAsStateWithLifecycle()
 
     PullToRefreshBox(
@@ -81,30 +86,42 @@ fun ImpactScreen(viewModel: ImpactViewModel = viewModel(factory = ImpactViewMode
                 is UiState.Error -> item { ErrorPanel(content.message, onRetry = viewModel::load) }
                 is UiState.Success -> {
                     val impact = content.data.impact
-                    item { TotalImpactCard(impact.totalKg, impact.transferCount) }
+                    item { TotalImpactCard(impact.totalKg, impact.completedOrders) }
                     item {
                         Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                            MetricCard("Disalurkan", impact.suppliedKg, Modifier.weight(1f))
-                            MetricCard("Diterima", impact.receivedKg, Modifier.weight(1f))
+                            MetricCard("Terjual", impact.soldKg, Modifier.weight(1f))
+                            MetricCard("Dibeli", impact.boughtKg, Modifier.weight(1f))
                         }
                     }
                     item {
                         Text(
-                            "Riwayat transfer selesai",
+                            "Riwayat pesanan selesai",
                             style = MaterialTheme.typography.titleLarge,
                             modifier = Modifier.padding(top = 8.dp),
                         )
                     }
-                    if (content.data.history.isEmpty()) {
+                    item {
+                        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                            ImpactFilter.entries.forEach { filter ->
+                                FilterChip(
+                                    selected = state.filter == filter,
+                                    onClick = { viewModel.select(filter) },
+                                    label = { Text(filter.label) },
+                                )
+                            }
+                        }
+                    }
+                    val history = state.visibleHistory
+                    if (history.isEmpty()) {
                         item {
                             EcoEmptyState(
-                                title = "Belum ada transfer selesai",
-                                message = "Dampak dihitung dari berat aktual saat serah terima QR berhasil.",
+                                title = if (state.filter == ImpactFilter.ALL) "Belum ada pesanan selesai" else "Belum ada yang ${state.filter.label.lowercase()}",
+                                message = "Dampak dihitung dari pesanan selesai: berat timbang untuk Ketemu langsung, berat pesanan untuk Kirim.",
                                 icon = Icons.Filled.History,
                             )
                         }
                     } else {
-                        items(content.data.history, key = { it.reservation.id }) { HistoryRow(it) }
+                        items(history, key = { "${it.order.id}-${it.sold}" }) { HistoryRow(it, onClick = { onOpenOrder(it.order.id) }) }
                     }
                 }
             }
@@ -123,7 +140,7 @@ private fun animatedKg(target: Double): Double {
 }
 
 @Composable
-private fun TotalImpactCard(totalKg: Double, transferCount: Long) {
+private fun TotalImpactCard(totalKg: Double, completedOrders: Long) {
     val shown = animatedKg(totalKg)
     Box(
         Modifier
@@ -139,7 +156,7 @@ private fun TotalImpactCard(totalKg: Double, transferCount: Long) {
                 style = MaterialTheme.typography.headlineMedium.copy(fontSize = MaterialTheme.typography.headlineMedium.fontSize * 1.4f),
             )
             Text(
-                "$transferCount transfer selesai",
+                "$completedOrders pesanan selesai",
                 color = Color.White.copy(alpha = 0.85f),
                 style = MaterialTheme.typography.bodyMedium,
             )
@@ -163,9 +180,10 @@ private fun MetricCard(label: String, kg: Double, modifier: Modifier = Modifier)
 }
 
 @Composable
-private fun HistoryRow(item: TransferHistoryItem) {
-    val r = item.reservation
+private fun HistoryRow(item: ImpactHistoryItem, onClick: () -> Unit) {
+    val order = item.order
     Card(
+        onClick = onClick,
         modifier = Modifier.fillMaxWidth(),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.surface),
         shape = MaterialTheme.shapes.medium,
@@ -178,7 +196,7 @@ private fun HistoryRow(item: TransferHistoryItem) {
                 contentAlignment = Alignment.Center,
             ) {
                 Icon(
-                    if (item.supplied) Icons.AutoMirrored.Filled.CallMade else Icons.AutoMirrored.Filled.CallReceived,
+                    if (item.sold) Icons.AutoMirrored.Filled.CallMade else Icons.AutoMirrored.Filled.CallReceived,
                     contentDescription = null,
                     tint = MaterialTheme.colorScheme.primary,
                     modifier = Modifier.size(20.dp),
@@ -189,20 +207,20 @@ private fun HistoryRow(item: TransferHistoryItem) {
                     .weight(1f)
                     .padding(horizontal = 12.dp),
             ) {
-                Text(r.listingTitle ?: "Material", style = MaterialTheme.typography.titleSmall)
+                Text(itemsSummary(order), style = MaterialTheme.typography.titleSmall)
                 Text(
-                    text = if (item.supplied) "Ke ${r.receiverName ?: "-"}" else "Dari ${r.supplierName ?: "-"}",
+                    text = if (item.sold) "Terjual ke ${order.buyerName}" else "Dibeli dari ${order.sellerName}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
                 Text(
-                    formatDate(r.completedAt ?: r.updatedAt),
+                    "${formatDate(order.completedAt ?: order.createdAt)} · ${if (order.method == "SHIP") "Kirim" else "Ketemu langsung"}",
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                 )
             }
             Text(
-                formatKg(r.actualKg ?: r.reservedKg),
+                formatKg(item.kg),
                 style = MaterialTheme.typography.titleSmall,
                 color = MaterialTheme.colorScheme.primary,
             )

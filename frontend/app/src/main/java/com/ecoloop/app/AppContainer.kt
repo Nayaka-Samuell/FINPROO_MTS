@@ -5,12 +5,12 @@ import androidx.lifecycle.ViewModelProvider.AndroidViewModelFactory.Companion.AP
 import androidx.lifecycle.viewmodel.CreationExtras
 import com.ecoloop.app.data.local.SessionStore
 import com.ecoloop.app.data.remote.ApiClient
+import com.ecoloop.app.data.repository.AccountRepository
 import com.ecoloop.app.data.repository.AuthRepository
 import com.ecoloop.app.data.repository.CatalogRepository
 import com.ecoloop.app.data.repository.DataChanges
 import com.ecoloop.app.data.repository.CartRepository
 import com.ecoloop.app.data.repository.CheckoutRepository
-import com.ecoloop.app.data.repository.ReservationRepository
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -26,7 +26,7 @@ class AppContainer(context: Context) {
     val dataChanges: DataChanges get() = changes
     val authRepository = AuthRepository(api, session)
     val catalogRepository = CatalogRepository(api, changes)
-    val reservationRepository = ReservationRepository(api, changes)
+    val accountRepository = AccountRepository(api)
     val cartRepository = CartRepository(api)
     val checkoutRepository = CheckoutRepository(api, changes, cartRepository)
 }

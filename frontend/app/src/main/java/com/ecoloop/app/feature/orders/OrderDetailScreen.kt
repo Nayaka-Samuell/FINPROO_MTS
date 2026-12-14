@@ -38,7 +38,7 @@ import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import com.ecoloop.app.data.remote.dto.OrderDto
 import com.ecoloop.app.data.remote.dto.ShipmentDto
-import com.ecoloop.app.feature.activity.scan.QrScannerDialog
+import com.ecoloop.app.feature.orders.scan.QrScannerDialog
 import com.ecoloop.app.feature.checkout.shippingRouteLabel
 import com.ecoloop.app.ui.UiState
 import com.ecoloop.app.ui.components.CollectMessages
