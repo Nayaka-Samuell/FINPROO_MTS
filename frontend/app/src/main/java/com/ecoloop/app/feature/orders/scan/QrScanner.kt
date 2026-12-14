@@ -123,7 +123,7 @@ fun QrScannerDialog(
                     verticalArrangement = Arrangement.spacedBy(10.dp),
                 ) {
                     Text(
-                        "Arahkan kamera ke QR serah terima di HP penerima",
+                        "Arahkan kamera ke QR serah terima di HP pembeli",
                         color = Color.White,
                         textAlign = TextAlign.Center,
                     )

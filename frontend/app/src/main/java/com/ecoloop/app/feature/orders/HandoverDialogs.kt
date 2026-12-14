@@ -35,14 +35,14 @@ import com.ecoloop.app.ui.formatRupiah
 import kotlinx.coroutines.delay
 import java.time.Instant
 
-private const val FALLBACK_TTL_MS = 15 * 60_000L
+private const val TOKEN_TTL_MS = 15 * 60_000L
 
 /** Buyer's QR with the token as text (fallback when the camera fails) and a countdown. */
 @Composable
 fun OrderQrDialog(qr: HandoverQr, busy: Boolean, onRenew: () -> Unit, onDismiss: () -> Unit) {
     val bitmap = remember(qr.token) { createQrBitmap(qr.token).asImageBitmap() }
     val expiresAt = remember(qr.expiresAt) {
-        runCatching { Instant.parse(qr.expiresAt).toEpochMilli() }.getOrDefault(System.currentTimeMillis() + FALLBACK_TTL_MS)
+        runCatching { Instant.parse(qr.expiresAt).toEpochMilli() }.getOrDefault(System.currentTimeMillis() + TOKEN_TTL_MS)
     }
     val now = remember(qr.token) { mutableLongStateOf(System.currentTimeMillis()) }
     LaunchedEffect(expiresAt) {
@@ -51,7 +51,8 @@ fun OrderQrDialog(qr: HandoverQr, busy: Boolean, onRenew: () -> Unit, onDismiss:
             now.longValue = System.currentTimeMillis()
         }
     }
-    val remaining = ((expiresAt - now.longValue) / 1000).coerceAtLeast(0)
+    // Clamp to the TTL: a phone clock behind the server's would otherwise show more than 15:00.
+    val remaining = ((expiresAt - now.longValue) / 1000).coerceIn(0, TOKEN_TTL_MS / 1000)
     val clipboard = LocalClipboardManager.current
 
     AlertDialog(

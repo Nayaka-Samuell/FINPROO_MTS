@@ -144,14 +144,13 @@ fun EcoLoopApp(snackbarHostState: SnackbarHostState) {
 }
 
 /**
- * Leaves a finished flow (checkout, payment) for a top-level tab. Unlike [navigateToTopLevel] the
- * flow's screens are dropped, not saved, so tapping Beranda later does not bring the payment back.
+ * Leaves a finished flow (checkout, payment) for a top-level tab. The flow's screens are dropped
+ * first (not saved), then the tab is opened exactly like a bottom-bar tap. Navigating straight to
+ * the tab instead lets the next Beranda tap save that tab under Beranda and restore it right back.
  */
 private fun NavHostController.finishFlowAt(route: String) {
-    navigate(route) {
-        popUpTo(graph.findStartDestination().id) { saveState = false }
-        launchSingleTop = true
-    }
+    popBackStack(graph.findStartDestination().id, inclusive = false, saveState = false)
+    navigateToTopLevel(route)
 }
 
 private fun NavHostController.navigateToTopLevel(route: String) {

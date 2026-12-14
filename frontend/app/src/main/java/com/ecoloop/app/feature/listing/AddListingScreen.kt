@@ -1,6 +1,12 @@
 package com.ecoloop.app.feature.listing
 
+import androidx.compose.foundation.ExperimentalFoundationApi
 import androidx.compose.foundation.layout.Arrangement
+import kotlinx.coroutines.launch
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.remember
+import androidx.compose.foundation.relocation.bringIntoViewRequester
+import androidx.compose.foundation.relocation.BringIntoViewRequester
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -43,7 +49,7 @@ import com.ecoloop.app.ui.components.EcoPrimaryButton
 import com.ecoloop.app.ui.components.ErrorPanel
 import com.ecoloop.app.ui.components.LocalMessenger
 
-@OptIn(ExperimentalMaterial3Api::class)
+@OptIn(ExperimentalMaterial3Api::class, ExperimentalFoundationApi::class)
 @Composable
 fun AddListingScreen(
     onBack: () -> Unit,
@@ -51,6 +57,9 @@ fun AddListingScreen(
     viewModel: AddListingViewModel = viewModel(factory = AddListingViewModel.Factory),
 ) {
     val state by viewModel.state.collectAsStateWithLifecycle()
+    val scope = rememberCoroutineScope()
+    // One requester per validated field, in screen order, so a failed submit can scroll to the first error.
+    val fieldRequesters = remember { List(FORM_FIELDS) { BringIntoViewRequester() } }
     val messenger = LocalMessenger.current
     CollectMessages(viewModel.messages)
 
@@ -78,7 +87,15 @@ fun AddListingScreen(
                 Box(Modifier.padding(horizontal = 18.dp, vertical = 12.dp)) {
                     EcoPrimaryButton(
                         text = "Terbitkan listing",
-                        onClick = viewModel::submit,
+                        onClick = {
+                            val firstError = listOf(
+                                state.titleError, state.categoryError, state.weightError, state.priceError,
+                                state.minOrderError, state.fulfilmentError, state.descriptionError, state.photoError,
+                            ).indexOfFirst { it != null }
+                            viewModel.submit()
+                            // The description field sits below the fold; without this a failed submit looks like nothing happened.
+                            if (firstError >= 0) scope.launch { fieldRequesters[firstError].bringIntoView() }
+                        },
                         loading = state.submitting,
                         enabled = state.categories is UiState.Success,
                     )
@@ -108,6 +125,7 @@ fun AddListingScreen(
                 onValueChange = viewModel::onTitleChange,
                 label = "Judul material",
                 leadingIcon = Icons.Filled.Title,
+                modifier = Modifier.bringIntoViewRequester(fieldRequesters[0]),
                 error = state.titleError.takeIf { showErrors },
             )
 
@@ -120,6 +138,7 @@ fun AddListingScreen(
                     optionLabel = { it.name },
                     onSelect = viewModel::onCategoryChange,
                     leadingIcon = Icons.Filled.Category,
+                    modifier = Modifier.bringIntoViewRequester(fieldRequesters[1]),
                     error = state.categoryError.takeIf { showErrors },
                 )
             }
@@ -129,6 +148,7 @@ fun AddListingScreen(
                 onValueChange = viewModel::onWeightChange,
                 label = "Total berat (kg)",
                 leadingIcon = Icons.Filled.Scale,
+                modifier = Modifier.bringIntoViewRequester(fieldRequesters[2]),
                 keyboardType = KeyboardType.Decimal,
                 // Tampilkan error format segera setelah mengetik, error "wajib" setelah submit.
                 error = state.weightError.takeIf { showErrors || state.weight.isNotEmpty() },
@@ -140,6 +160,7 @@ fun AddListingScreen(
                 onValueChange = viewModel::onPriceChange,
                 label = "Harga per kg (Rp)",
                 leadingIcon = Icons.Filled.Payments,
+                modifier = Modifier.bringIntoViewRequester(fieldRequesters[3]),
                 keyboardType = KeyboardType.Number,
                 error = state.priceError.takeIf { showErrors || state.price.isNotEmpty() },
                 supportingText = "Angka bulat Rp100 sampai Rp10.000.000, contoh 8000",
@@ -150,6 +171,7 @@ fun AddListingScreen(
                 onValueChange = viewModel::onMinOrderChange,
                 label = "Minimal order (kg)",
                 leadingIcon = Icons.Filled.ShoppingBag,
+                modifier = Modifier.bringIntoViewRequester(fieldRequesters[4]),
                 keyboardType = KeyboardType.Decimal,
                 error = state.minOrderError.takeIf { showErrors || state.minOrder.isNotEmpty() },
                 supportingText = "Tidak boleh melebihi total berat",
@@ -161,6 +183,7 @@ fun AddListingScreen(
                 onAllowShipChange = viewModel::onAllowShipChange,
                 onAllowMeetupChange = viewModel::onAllowMeetupChange,
                 error = state.fulfilmentError,
+                modifier = Modifier.bringIntoViewRequester(fieldRequesters[5]),
             )
 
             EcoDropdownField(
@@ -178,6 +201,7 @@ fun AddListingScreen(
                 label = "Deskripsi (kondisi, ukuran, catatan)",
                 singleLine = false,
                 minLines = 3,
+                modifier = Modifier.bringIntoViewRequester(fieldRequesters[6]),
                 error = state.descriptionError.takeIf { showErrors },
             )
 
@@ -186,6 +210,7 @@ fun AddListingScreen(
                 onValueChange = viewModel::onPhotoUrlChange,
                 label = "URL foto (opsional)",
                 leadingIcon = Icons.Filled.Image,
+                modifier = Modifier.bringIntoViewRequester(fieldRequesters[7]),
                 keyboardType = KeyboardType.Uri,
                 imeAction = ImeAction.Done,
                 error = state.photoError,
@@ -194,3 +219,5 @@ fun AddListingScreen(
         }
     }
 }
+
+private const val FORM_FIELDS = 8

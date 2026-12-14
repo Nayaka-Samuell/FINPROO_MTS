@@ -14,7 +14,7 @@ fun Throwable.toUserMessage(): String {
             401 -> "Sesi berakhir. Silakan masuk kembali."
             403 -> "Kamu tidak memiliki izin untuk tindakan ini."
             404 -> "Data tidak ditemukan."
-            409 -> "Stok atau status reservasi sudah berubah. Muat ulang lalu coba lagi."
+            409 -> "Stok atau status pesanan sudah berubah. Muat ulang lalu coba lagi."
             429 -> "Terlalu banyak permintaan. Tunggu sebentar."
             else -> "Server sedang bermasalah. Coba lagi."
         }
