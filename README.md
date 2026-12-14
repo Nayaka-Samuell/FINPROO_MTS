@@ -1,263 +1,243 @@
-# EcoLoop ♻️🌐
-> **Platform Distribusi & Sirkularitas Material Sisa Non-B3 (Pilot DKI Jakarta)**  
-> *Final Project — Mobile Technology Solution (MTS)*
+# EcoLoop ♻️
+> **Marketplace material sisa non-B3 untuk UMKM — DKI Jakarta & Bandung Raya**
+> *Final Project — Mobile Technology Solution (COSC6103001)*
 
 [![Platform](https://img.shields.io/badge/Platform-Android%20Kotlin-brightgreen?logo=android)](https://developer.android.com/)
-[![UI Framework](https://img.shields.io/badge/UI-Jetpack%20Compose%20%7C%20Material%203-blue?logo=jetpackcompose)](https://developer.android.com/jetpack/compose)
+[![UI](https://img.shields.io/badge/UI-Jetpack%20Compose%20%7C%20Material%203-blue?logo=jetpackcompose)](https://developer.android.com/jetpack/compose)
 [![Backend](https://img.shields.io/badge/Backend-Ktor%20REST%20API-orange?logo=kotlin)](https://ktor.io/)
-[![Database](https://img.shields.io/badge/Database-PostgreSQL%20%2F%20H2%20Mode-blue?logo=postgresql)](https://www.postgresql.org/)
-[![SDG Target](https://img.shields.io/badge/SDG%2012-Target%2012.5%20(Reuse%20%26%20Recycle)-green?logo=unitednations)](https://sdgs.un.org/goals/goal12)
+[![Database](https://img.shields.io/badge/Database-PostgreSQL-blue?logo=postgresql)](https://www.postgresql.org/)
+[![SDG](https://img.shields.io/badge/SDG%2012-Target%2012.5-green?logo=unitednations)](https://sdgs.un.org/goals/goal12)
 
 ---
 
 ## 📖 1. Ringkasan Produk
 
-**EcoLoop** adalah solusi teknologi bergerak (*mobile technology*) berbasis Android yang menghubungkan pemilik material sisa industri non-B3 (penjahit konveksi, toko ritel, UMKM pengemasan) dengan penerima yang dapat memanfaatkannya kembali (pengrajin kriya, seniman daur ulang, komunitas sirkular, dan ecobrick maker).
+**EcoLoop** mempertemukan UMKM yang punya material sisa produksi (konveksi, toko, usaha pengemasan) dengan pembeli yang bisa memakainya lagi (pengrajin, komunitas daur ulang, ecobrick maker). Penjual memasang harga per kg, pembeli membeli lewat keranjang atau *beli sekarang*, lalu barang dikirim kurir atau diserahkan langsung saat bertemu.
 
-### 🎯 Nilai & Batasan MVP (Pilot DKI Jakarta)
-* **Wilayah Operasi:** DKI Jakarta (mencakup 5 Wilayah Kota Administrasi: Jakarta Selatan, Jakarta Pusat, Jakarta Barat, Jakarta Timur, dan Jakarta Utara).
-* **4 Kategori Material Non-B3:**
-  1. 🧵 **Kain Perca:** Sisa potongan kain katun, denim, rayon, perca jahit.
-  2. 📦 **Kardus Bersih:** Karton packing single/double wall kering & kokoh.
-  3. 🍾 **Botol Plastik:** Botol PET bening bekas konsumsi yang sudah dicuci bersih.
-  4. 🪵 **Potongan Kayu:** Sisa palet kayu pinus/jati belanda tanpa paku.
-* **Model Distribusi:** Penyaluran gratis (donasi/kolaborasi), pengambilan mandiri (*self-pickup*), tanpa ketergantungan kurir maupun payment gateway.
-* **Satuan Inventaris:** Kilogram (kg) dengan presisi desimal hingga 2 digit (`NUMERIC(10,2)`).
-* **Dampak Berkelanjutan:** Mendukung **SDG 12 (Konsumsi dan Produksi yang Bertanggung Jawab)**, khususnya **Target 12.5**: secara substansial mengurangi timbulan limbah melalui pencegahan, pengurangan, daur ulang, dan penggunaan kembali.
+* **Wilayah:** DKI Jakarta (Jakarta Selatan, Pusat, Barat, Timur, Utara) dan Bandung Raya (Kota Bandung, Kota Cimahi, Kabupaten Bandung, Kabupaten Bandung Barat).
+* **Kategori:** 🧵 Kain Perca · 📦 Kardus Bersih · 🍾 Botol Plastik · 🪵 Potongan Kayu.
+* **Satuan:** kilogram, maksimal 2 desimal (`NUMERIC(10,2)`, `BigDecimal`). Uang dalam Rupiah bulat dan selalu dihitung di server.
+* **Pembayaran & kurir disimulasikan.** Tidak ada uang sungguhan dan tidak ada integrasi payment gateway atau kurir asli.
+* **Dampak:** mendukung **SDG 12 Target 12.5** (mengurangi timbulan limbah lewat penggunaan ulang). Angka dampak hanya dihitung dari pesanan yang benar-benar selesai.
+
+### Fitur aplikasi
+| Fitur | Isi |
+| :--- | :--- |
+| Katalog | Cari, filter kategori & wilayah, detail material, foto ilustrasi berlabel |
+| Jual material | Judul, kategori, berat, harga/kg, minimal pembelian, cara transaksi (kirim/ketemu) |
+| Keranjang & checkout | Satu checkout bisa berisi beberapa penjual; tiap penjual jadi satu pesanan dengan cara transaksi sendiri |
+| Pembayaran (simulasi) | QRIS, Virtual Account, atau e-wallet; batas bayar 30 menit |
+| Kirim | Ongkir simulasi menurut jarak wilayah, pelacakan kurir 4 tahap, pembeli menekan *Pesanan diterima* |
+| Ketemu langsung | Pembeli menampilkan QR sekali pakai; penjual memindai, menimbang, dan selisih berat dikembalikan ke pembeli |
+| Pesanan | Daftar pembelian & penjualan, status lengkap, batal/tolak dengan refund |
+| Saldo penjual | Dana ditahan, cair, dan dikembalikan per pesanan |
+| Dampak | Total kg tersalurkan, dipisah terjual/dibeli, dengan riwayat pesanan selesai |
 
 ---
 
-## 🔄 2. Alur Transaksi & State Machine
+## 🔄 2. Alur Pesanan
 
 ```
-   [Supplier Post Listing]
-             │
-             ▼
-   [Receiver Browse & Filter]
-             │
-             ▼
-   [Ajukan Reservasi (kg)] ──► Status: REQUESTED (Stok belum terpotong)
-             │
-             ├───────────────► Supplier REJECT / Receiver CANCEL
-             ▼
-   [Supplier APPROVE]      ──► Status: APPROVED (Stok available_kg terpotong atomik)
-             │
-             ├───────────────► Batal setelah disetujui (Stok di-rollback otomatis)
-             ▼
-   [Penerima Request QR]   ──► Server generate Ephemeral Token (SHA-256 Hash, TTL 15m)
-             │
-             ▼
-   [Penyedia Pindai QR &]  ──► Verifikasi Token Sekali Pakai (Single-use)
-   [Input Berat Aktual]    ──► Catat actual_kg ke tabel transfers
-             │
-             ▼
-   [Transaksi SELESAI]     ──► Status: COMPLETED (Masuk ke Dashboard Dampak)
+[Penjual pasang listing] ──► [Pembeli: keranjang / beli sekarang]
+                                        │
+                                        ▼
+                         [Checkout] ──► PENDING_PAYMENT (stok dipotong, batas bayar 30 menit)
+                                        │      └──► tidak dibayar / dibatalkan → EXPIRED / CANCELLED (stok kembali)
+                                        ▼
+                         [Bayar (simulasi)] ──► PAID (dana DITAHAN platform)
+                                        │      └──► penjual tolak / pembeli batal → CANCELLED (refund penuh)
+                                        ▼
+                         [Penjual konfirmasi ≤ 24 jam] ──► CONFIRMED
+                                        │      └──► penjual batal / lewat batas waktu → CANCELLED (refund penuh)
+                     ┌──────────────────┴──────────────────┐
+                     ▼                                     ▼
+              KIRIM (≤ 3 hari)                    KETEMU LANGSUNG (≤ 3 hari)
+       SHIPPED → kurir simulasi 4 tahap        Pembeli tampilkan QR (15 menit, sekali pakai)
+              → DELIVERED                      Penjual pindai + timbang berat aktual
+       Pembeli tekan "Pesanan diterima"        Selisih berat & proporsi biaya layanan
+       (otomatis setelah 2 hari)                 dikembalikan ke pembeli
+                     │                                     │
+                     └──────────────────┬──────────────────┘
+                                        ▼
+                                   COMPLETED ──► dana CAIR ke penjual, masuk Dampak
 ```
 
-### 🛡️ Aturan Bisnis Kritis (Zero-Bug Policy):
-1. **Pencegahan Double-Booking:** Pengurangan kuota stok saat `approve` dilakukan secara transaksional dengan pemeriksaan ketat `available_kg >= requested_kg`.
-2. **Rollback Stok Otomatis:** Jika reservasi berstatus `APPROVED` dibatalkan (`cancel`), kuota `reserved_kg` dikembalikan secara utuh ke `available_kg`.
-3. **Verifikasi Serah Terima QR:** Token QR dibuat acak, berumur pendek (15 menit), disimpan dalam bentuk hash SHA-256 di database, dan diverifikasi *single-use* saat diselesaikan.
-4. **Metrik Dampak Sah:** Angka total kilogram pada dashboard dampak **hanya** dihitung dari catatan transaksi berstatus `COMPLETED` berdasarkan berat aktual saat serah terima, bukan angka estimasi awal.
+### Aturan bisnis penting
+1. **Harga dari server.** Subtotal = harga/kg × berat (dibulatkan). Biaya layanan 3% (minimal Rp2.000). Ongkir = tarif dasar + tarif per kg (berat dibulatkan ke atas): satu wilayah Rp10.000 + Rp2.000/kg, satu kota Rp15.000 + Rp3.000/kg, antarkota Rp30.000 + Rp5.000/kg.
+2. **Tidak ada stok ganda.** Checkout mengunci listing (urut id) lalu baris pesanan dalam satu transaksi; stok tidak bisa negatif. Pesanan yang batal atau kedaluwarsa mengembalikan stok.
+3. **Checkout idempoten.** `POST /checkouts` wajib membawa header `Idempotency-Key`, jadi tombol yang tertekan dua kali tidak membuat pesanan ganda.
+4. **Transisi status bersyarat.** Setiap perubahan status hanya berlaku dari status yang benar; aksi yang diulang mendapat 409 tanpa efek.
+5. **Buku besar append-only.** Dana ditahan, cair, biaya platform, ongkir, dan refund dicatat sebagai entri ledger; saldo penjual dihitung dari ledger.
+6. **QR serah terima aman.** Token acak 256 bit, hanya hash SHA-256 yang disimpan, dibandingkan *constant-time*, berlaku 15 menit, sekali pakai.
+7. **Dampak sah.** `SUM(berat aktual)` dari pesanan `COMPLETED` saja, bukan berat yang dipesan.
 
 ---
 
 ## 🏛️ 3. Arsitektur Proyek
 
-Proyek ini terstruktur ke dalam dua direktori independen:
-
 ```
-Finpro MTS LEC/
-├── backend/                       # Ktor REST API Service (Kotlin)
+EcoLoop/
+├── backend/                        # Ktor REST API (Kotlin, JVM)
 │   ├── src/main/kotlin/com/ecoloop/
-│   │   ├── Application.kt         # Server Entry Point (Netty)
-│   │   ├── plugins/               # HTTP, Auth JWT, CORS, StatusPages
-│   │   ├── routes/                # REST Routing (/auth, /listings, /reservations, dll.)
-│   │   ├── services/              # Business Logic & Strict Validation
-│   │   ├── repositories/          # Exposed ORM Database Layer
-│   │   └── dtos/                  # Serializable Request/Response Contracts
-│   ├── src/main/resources/
-│   │   └── db/migration/          # Flyway SQL Migration Scripts (V1)
-│   ├── build.gradle.kts           # Gradle Ktor Configurations
-│   └── gradlew.bat
+│   │   ├── Application.kt          # Server Netty + scheduler (batas waktu & kurir simulasi)
+│   │   ├── plugins/                # HTTP, JWT, CORS, rate limit, error, koneksi DB + Flyway
+│   │   ├── routes/                 # Routing /api/v1
+│   │   ├── services/               # Validasi, otorisasi, aturan bisnis, harga
+│   │   ├── repositories/           # Akses data Exposed (katalog, keranjang, checkout, ledger, dst.)
+│   │   ├── payments/               # Payment gateway simulasi
+│   │   ├── models/                 # Definisi tabel
+│   │   └── dtos/                   # Kontrak JSON
+│   └── src/main/resources/db/migration/   # Flyway V1–V8
 │
-├── frontend/                      # Android Native Application (Kotlin)
-│   ├── app/src/main/java/com/ecoloop/app/
-│   │   ├── MainActivity.kt        # Single Activity → EcoLoopRoot
-│   │   ├── EcoLoopApplication.kt  # Membuat AppContainer sekali per proses
-│   │   ├── AppContainer.kt        # Dependency container sederhana (session, API, repository)
-│   │   ├── data/
-│   │   │   ├── remote/            # EcoApi (Retrofit), ApiClient (OkHttp + interceptor), dto/
-│   │   │   ├── local/             # SessionStore: JWT di DataStore + cache token di memori
-│   │   │   └── repository/        # Auth/Catalog/Reservation repository, pesan error, DataChanges
-│   │   ├── ui/
-│   │   │   ├── theme/             # Color, Type, Theme (Material 3, palet EcoLoop 2.0)
-│   │   │   ├── components/        # EcoPrimaryButton, EcoField, EcoStatusBadge, EcoMaterialCard,
-│   │   │   │                      # CategoryArt, EcoEmptyState, ErrorPanel, Skeleton, Messenger
-│   │   │   ├── navigation/        # Routes + EcoNavHost (bottom bar, FAB, snackbar)
-│   │   │   ├── EcoLoopRoot.kt     # Splash → Login → Aplikasi (berdasarkan status sesi)
-│   │   │   ├── UiState.kt         # sealed UiState: Loading / Success / Error
-│   │   │   └── Formatters.kt      # Format kg & tanggal, validasi berat
-│   │   └── feature/               # Satu folder per fitur, masing-masing Screen + ViewModel
-│   │       ├── auth/  home/  detail/  listing/
-│   │       ├── activity/          # + scan/QrScanner.kt (CameraX + ML Kit), HandoverQrCode.kt
-│   │       └── impact/  profile/
-│   ├── app/build.gradle.kts       # Compose, Retrofit, DataStore, CameraX, ML Kit, ZXing
-│   └── gradlew.bat
+├── frontend/                       # Aplikasi Android (Kotlin, Jetpack Compose)
+│   └── app/src/main/java/com/ecoloop/app/
+│       ├── data/                   # Retrofit API, DTO, SessionStore (JWT di DataStore), repository
+│       ├── ui/                     # Tema, komponen, navigasi, QR generator, formatter
+│       └── feature/                # Satu folder per fitur (Screen + ViewModel):
+│           ├── auth/  home/  detail/  listing/  cart/  checkout/  payment/
+│           ├── orders/             # Detail pesanan, kirim, serah terima QR (scan/: CameraX + ML Kit)
+│           └── balance/  impact/  profile/
 │
 ├── database/
-│   ├── ecoloop_dump.sql           # pg_dump PostgreSQL berisi data contoh
-│   └── seed.ps1                   # Script pengisi data contoh lewat REST API
-├── docs/
-│   └── Final_Report_EcoLoop.md    # Draft laporan akhir
-├── .gitignore                     # Filter rahasia, binary, database & file lokal
+│   ├── ecoloop_dump.sql            # pg_dump: skema + data contoh
+│   └── seed.ps1                    # Pengisi data contoh lewat REST API
+├── docker-compose.yml              # PostgreSQL 16 lokal
+├── .env.example                    # Contoh variabel database (salin ke .env)
 └── README.md
 ```
 
 ---
 
-## 🚀 4. Panduan Menjalankan Proyek (Local Development)
+## 🚀 4. Menjalankan Proyek (Lokal)
 
-> **Anggota tim baru?** Baca dulu [`docs/PANDUAN_TIM.md`](docs/PANDUAN_TIM.md). Isinya: peta kode ("mau ubah X, buka file Y"), alur demo pakai akun contoh, cara menambah fitur, dan aturan kerja bareng pakai Git.
+### Prasyarat
+* **JDK** 17 atau 21.
+* **Docker Desktop** (untuk PostgreSQL). Tanpa Docker, backend memakai H2 file lokal.
+* **Android Studio** terbaru dengan Android SDK 35.
 
-### Prasyarat Lingkungan:
-* **JDK:** Versi 17 atau 21 LTS (disarankan).
-* **Android Studio:** Versi Ladybug / Koala atau yang lebih baru dengan Android SDK API 34/35.
-* **Terminal / PowerShell.**
-
----
-
-### A. Menyiapkan PostgreSQL (Docker)
+### A. PostgreSQL (Docker)
 
 ```powershell
-Copy-Item .env.example .env   # lalu isi DB_PASSWORD di .env (file ini tidak ikut di-commit)
-docker compose up -d --wait   # container ecoloop-postgres, status "healthy"
+Copy-Item .env.example .env    # isi DB_PASSWORD dengan password acak milikmu
+docker compose up -d --wait    # container ecoloop-postgres, status "healthy"
 ```
 
-Data disimpan di volume Docker `ecoloop-pgdata`, jadi tetap ada walau container dihapus atau dibuat ulang (`docker compose down` lalu `up`). Container ikut menyala lagi saat Docker Desktop restart. Port 5432 hanya dibuka untuk `localhost`. Pakai nilai `DB_USER` dan `DB_PASSWORD` yang sama di langkah B.
+Data disimpan di volume `ecoloop-pgdata`. Port 5432 hanya dibuka untuk `localhost`. Flyway membuat semua tabel otomatis saat backend pertama kali jalan.
 
-Flyway membuat seluruh tabel otomatis saat backend pertama kali dijalankan. Untuk langsung memakai data contoh, import dump (lihat bagian C).
+### B. Backend
 
-> Tanpa Docker? Lewati langkah ini. Jika `DB_URL` tidak diset, backend otomatis memakai **H2 file lokal (mode PostgreSQL)** di `backend/data/`.
-
----
-
-### B. Menjalankan Backend (Ktor API)
+Dari folder root (memuat `.env` ke environment tanpa menampilkan isinya):
 
 ```powershell
+Get-Content .env | Where-Object { $_ -match '^\s*[A-Z_]+=' } | ForEach-Object { $k, $v = $_ -split '=', 2; Set-Item "env:$($k.Trim())" $v.Trim() }
+$env:DB_URL = "jdbc:postgresql://localhost:5432/$env:DB_NAME"
 cd backend
-$env:DB_URL = "jdbc:postgresql://localhost:5432/ecoloop"
-$env:DB_USER = "ecoloop"
-$env:DB_PASSWORD = "<password-lokal>"
-$env:JWT_SECRET = "<string-acak-minimal-32-karakter>"   # opsional di development
 .\gradlew.bat run
 ```
 
-Tunggu log `Responding at http://127.0.0.1:8080`. API siap di `http://localhost:8080/api/v1/`.
+Tunggu log `Responding at http://0.0.0.0:8080`. API ada di `http://localhost:8080/api/v1/`.
 
-> Tanpa `JWT_SECRET`, backend membuat secret acak setiap kali start, sehingga token lama menjadi tidak valid. Aplikasi Android menangani ini otomatis: respons **401** menghapus token lalu kembali ke layar login.
+* Tanpa `JWT_SECRET`, backend membuat secret acak tiap start; setelah restart pengguna diminta login lagi.
+* Tanpa `DB_URL`, backend memakai H2 di `backend/data/`.
+* `COURIER_STAGE_SECONDS` mengatur kecepatan kurir simulasi (default 60 detik per tahap).
 
 ```powershell
-.\gradlew.bat test      # pengujian HTTP, aturan bisnis, konkurensi (H2 in-memory)
+.\gradlew.bat test     # 54 test: HTTP end-to-end, aturan bisnis, harga, konkurensi (H2 in-memory)
 ```
 
----
+### C. Data contoh
 
-### C. Import / Export Database Contoh
+`database/ecoloop_dump.sql` berisi skema + data contoh: **2 akun demo**, **6 listing** di 4 kategori, dan **2 pesanan selesai** (satu dikirim kurir, satu ketemu langsung dengan selisih timbang).
 
-`database/ecoloop_dump.sql` berisi skema + data contoh: **2 akun**, **6 listing di 4 kategori**, **1 transaksi COMPLETED** (3,8 kg kain perca) dan 1 reservasi REQUESTED.
-
-| Akun demo | Peran | Password |
+| Akun demo | Wilayah | Password |
 | :--- | :--- | :--- |
-| `sari@ecoloop.demo` | Penyedia, Jakarta Selatan | `password123` |
-| `budi@ecoloop.demo` | Penerima, Jakarta Timur | `password123` |
+| `sari@ecoloop.demo` | Jakarta Selatan (penjual kain & kardus) | `password123` |
+| `budi@ecoloop.demo` | Jakarta Timur (penjual botol & kayu) | `password123` |
 
-**Import** (container `ecoloop-postgres` sudah berjalan; dump memakai `--clean --if-exists`, jadi tabel lama ditimpa):
+Setiap akun bisa menjual sekaligus membeli.
+
+**Import** (menimpa tabel yang ada):
 
 ```powershell
 docker cp database/ecoloop_dump.sql ecoloop-postgres:/tmp/ecoloop_dump.sql
 docker exec ecoloop-postgres psql -U ecoloop -d ecoloop -v ON_ERROR_STOP=1 -f /tmp/ecoloop_dump.sql
 ```
 
-Import dengan `psql` dari dalam container (versi 16) agar cocok dengan versi `pg_dump` yang membuat file.
-
-**Isi ulang data lewat API** (database kosong, backend berjalan):
+**Isi ulang lewat API** (database kosong, backend berjalan):
 
 ```powershell
 powershell -ExecutionPolicy Bypass -File database\seed.ps1
 ```
 
-**Export ulang** setelah data berubah:
+**Export ulang:**
 
 ```powershell
 docker exec ecoloop-postgres pg_dump -U ecoloop -d ecoloop --no-owner --no-privileges --clean --if-exists -f /tmp/ecoloop_dump.sql
 docker cp ecoloop-postgres:/tmp/ecoloop_dump.sql database/ecoloop_dump.sql
 ```
 
----
+### D. Aplikasi Android
 
-### D. Menjalankan Frontend (Android)
+1. Android Studio → **File > Open** → folder `frontend`, tunggu Gradle Sync.
+2. Jalankan backend, lalu **Run ▶** ke emulator.
 
-1. Buka **Android Studio** → **File > Open...** → folder `Finpro MTS LEC/frontend`, tunggu **Gradle Sync**.
-2. Jalankan backend (bagian B), lalu klik **Run ▶** di emulator.
+`BASE_URL` default `http://10.0.2.2:8080/api/v1/` (alamat `localhost` komputer dari emulator).
 
-`BASE_URL` default adalah **`http://10.0.2.2:8080/api/v1/`**. Alamat `10.0.2.2` di emulator Android mengarah ke `localhost` komputer.
-
-**HP fisik** (HP dan laptop di Wi-Fi yang sama): override lewat properti Gradle, tanpa mengubah kode.
+**HP/tablet fisik** di Wi-Fi yang sama dengan laptop:
 
 ```powershell
 cd frontend
-.\gradlew.bat assembleDebug -PBASE_URL=http://192.168.1.10:8080/api/v1/
-.\gradlew.bat installDebug  -PBASE_URL=http://192.168.1.10:8080/api/v1/
+.\gradlew.bat assembleDebug -PBASE_URL=http://<IP-LAN-laptop>:8080/api/v1/
 ```
 
-Di Android Studio, isi `BASE_URL=http://<IP-LAN>:8080/api/v1/` di `~/.gradle/gradle.properties` (jangan di file proyek). Pastikan firewall Windows mengizinkan port 8080.
+APK ada di `frontend/app/build/outputs/apk/debug/app-debug.apk`. Izinkan port 8080 di Windows Firewall (profil jaringan *Private*). Wi-Fi publik sering memblokir koneksi antarperangkat; gunakan hotspot laptop bila perlu.
 
-**Uji alur QR:** login sebagai `budi@…` di satu perangkat → Aktivitas → Keluar → *Tampilkan QR*. Login sebagai `sari@…` di perangkat lain → Aktivitas → Masuk → *Scan QR*. Kalau kamera tidak tersedia (mis. emulator), pakai *Masukkan token manual*.
+**Uji serah terima QR:** buat pesanan dengan cara *Ketemu langsung*, penjual konfirmasi. Pembeli membuka pesanan → **Tampilkan QR**. Penjual di perangkat lain → **Scan QR pembeli** → isi berat → **Selesaikan**. Tanpa kamera (emulator), ketik token yang tampil di bawah QR.
 
----
-
-## 📡 5. Ringkasan Endpoint REST API (v1)
-
-Semua respons sukses dibungkus dalam format standar `{"data": ...}` dan error dalam format `{"error": {"code": "...", "message": "..."}}`.
-
-| Method | Endpoint | Akses | Keterangan |
-| :--- | :--- | :--- | :--- |
-| `POST` | `/api/v1/auth/register` | Publik | Registrasi akun baru (DKI Jakarta) |
-| `POST` | `/api/v1/auth/login` | Publik | Login & memperoleh token Bearer JWT |
-| `GET` | `/api/v1/me` | Otentikasi | Mengambil profil pengguna yang sedang login |
-| `PATCH` | `/api/v1/me` | Otentikasi | Memperbarui profil pengguna |
-| `GET` | `/api/v1/categories` | Publik | Daftar 4 kategori material sirkular |
-| `GET` | `/api/v1/listings` | Publik | Katalog ACTIVE (filter `q`, `categoryId`, `district`, `page`, `limit`) |
-| `GET` | `/api/v1/listings/{id}` | Publik | Detail listing (termasuk `categoryName`, `supplierName`, `photos`) |
-| `POST` | `/api/v1/listings` | Otentikasi | Penyedia memposting listing material baru |
-| `PATCH` | `/api/v1/listings/{id}` | Otentikasi | Penyedia mengubah listing miliknya |
-| `DELETE` | `/api/v1/listings/{id}` | Otentikasi | Soft delete (status INACTIVE) |
-| `POST` | `/api/v1/reservations` | Otentikasi | Penerima mengajukan reservasi material (kg) |
-| `GET` | `/api/v1/reservations` | Otentikasi | Riwayat reservasi (`?view=incoming` atau `outgoing`); transaksi selesai menyertakan `actualKg` & `completedAt` |
-| `POST` | `/api/v1/reservations/{id}/approve` | Otentikasi | Penyedia menyetujui reservasi & mengunci stok |
-| `POST` | `/api/v1/reservations/{id}/reject` | Otentikasi | Penyedia menolak permintaan reservasi |
-| `POST` | `/api/v1/reservations/{id}/cancel` | Otentikasi | Pembatalan reservasi & pengembalian kuota stok |
-| `POST` | `/api/v1/reservations/{id}/handover-token` | Otentikasi | Penerima membuat token QR sekali pakai |
-| `POST` | `/api/v1/reservations/{id}/complete` | Otentikasi | Penyedia menyelesaikan serah terima fisik |
-| `GET` | `/api/v1/impact/me` | Otentikasi | Statistik kg tersalurkan & metrik SDG 12.5 |
-| `POST` | `/api/v1/transfers/{id}/feedback` | Otentikasi | Penerima melaporkan pemakaian (`USED`/`STORED`/`UNUSED`) |
-
-Detail payload, kode error, dan aturan bisnis lengkap ada di [`backend/README.md`](backend/README.md).
+```powershell
+.\gradlew.bat testDebugUnitTest   # 33 unit test Android
+```
 
 ---
 
-## 🔐 6. Keamanan & Kebersihan Repositori (Git Security)
+## 📡 5. Ringkasan REST API (v1)
 
-File `.gitignore` di repositori ini telah dikonfigurasi secara ketat untuk mencegah kebocoran data sensitif ke publik:
-* ❌ **File Rahasia:** File `.env`, credential, dan keystore signing tidak dilacak Git.
-* ❌ **Database Lokal:** File database runtime (`data/`, `*.mv.db`) diabaikan agar data akun lokal tidak ikut terunggah.
-* ❌ **Konfigurasi Lokal:** File `local.properties` (berisi path lokal SDK dan username PC) diabaikan.
-* ❌ **Build Binaries:** Folder `.gradle/`, `.kotlin/`, `build/`, serta file paket `.apk` dan `.aab` dikecualikan dari repositori untuk menjaga ukuran repo tetap ramping.
+Respons sukses berbentuk `{"data": ...}`, error berbentuk `{"error": {"code": "...", "message": "..."}}`. 🔒 = wajib header `Authorization: Bearer <JWT>`.
+
+| Method | Endpoint | Keterangan |
+| :--- | :--- | :--- |
+| `POST` | `/auth/register`, `/auth/login` | Daftar / masuk, mengembalikan JWT |
+| `GET` `PATCH` 🔒 | `/me` | Profil pengguna |
+| `GET` 🔒 | `/me/balance` | Saldo penjual: ditahan, cair, rincian per pesanan |
+| `GET` | `/categories` | 4 kategori material |
+| `GET` | `/listings`, `/listings/{id}` | Katalog aktif (`q`, `categoryId`, `district`, `page`, `limit`) dan detail |
+| `POST` `PATCH` `DELETE` 🔒 | `/listings`, `/listings/{id}` | Kelola listing sendiri (DELETE = nonaktif) |
+| `GET` 🔒 | `/cart` | Isi keranjang |
+| `PUT` `DELETE` 🔒 | `/cart/items/{listingId}` | Atur / hapus berat di keranjang |
+| `POST` 🔒 | `/checkouts/quote` | Hitung harga, biaya layanan, ongkir |
+| `POST` 🔒 | `/checkouts` | Buat checkout (header `Idempotency-Key`) |
+| `GET` 🔒 | `/checkouts/{id}` | Detail checkout |
+| `POST` 🔒 | `/checkouts/{id}/pay`, `/checkouts/{id}/cancel` | Bayar (simulasi) / batalkan sebelum bayar |
+| `GET` 🔒 | `/orders?view=buying\|selling`, `/orders/{id}` | Daftar & detail pesanan |
+| `POST` 🔒 | `/orders/{id}/confirm`, `/reject`, `/cancel` | Konfirmasi / tolak (penjual), batal (pembeli) |
+| `POST` 🔒 | `/orders/{id}/ship`, `/receive` | Kirim (penjual), terima (pembeli) |
+| `POST` 🔒 | `/orders/{id}/handover-token`, `/handover` | QR pembeli, serah terima + berat aktual (penjual) |
+| `GET` 🔒 | `/impact/me` | Total kg tersalurkan, terjual, dibeli |
+
+Detail payload, variabel environment, dan aturan keamanan ada di [`backend/README.md`](backend/README.md).
 
 ---
 
-## 👥 7. Tim Pengembang & Kontribusi
+## 🔐 6. Keamanan
+
+* Password di-hash bcrypt (cost 12); JWT HMAC-SHA256 berlaku 24 jam; setiap resource dicek kepemilikannya di server.
+* Rate limit: 120 request/IP/menit, 10 request/IP/menit untuk register/login.
+* Log tidak mencatat body request, header Authorization, password, atau token.
+* `.env`, keystore, database lokal, `local.properties`, dan hasil build tidak dilacak Git.
+
+---
+
+## 👥 7. Tim Pengembang
 
 Proyek ini dikembangkan oleh **Tim 5 — Mobile Technology Solution (MTS LEC)**:
 | Nama | NIM | Peran / Kontribusi |
@@ -268,4 +248,4 @@ Proyek ini dikembangkan oleh **Tim 5 — Mobile Technology Solution (MTS LEC)**:
 | _[nama]_ | _[NIM]_ | _[peran]_ |
 
 ---
-*EcoLoop — Memberi Bahan Sisa Kesempatan Kedua untuk Bumi yang Berkelanjutan.* 🌍🌱
+*EcoLoop — Memberi bahan sisa kesempatan kedua.* 🌍🌱

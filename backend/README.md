@@ -1,141 +1,118 @@
 # EcoLoop Backend
 
-Ktor REST API modular monolith untuk pilot **DKI Jakarta**. Implementasi mengikuti PRD v1 dengan penggantian wilayah Malang sesuai instruksi proyek. Nilai `district`: `Jakarta Selatan`, `Jakarta Pusat`, `Jakarta Barat`, `Jakarta Timur`, `Jakarta Utara` (lima wilayah administratif, bukan nama kecamatan).
+Ktor REST API (modular monolith) untuk marketplace material sisa EcoLoop. Wilayah (`district`) yang diterima:
+
+* **DKI Jakarta:** `Jakarta Selatan`, `Jakarta Pusat`, `Jakarta Barat`, `Jakarta Timur`, `Jakarta Utara`
+* **Bandung Raya:** `Kota Bandung`, `Kota Cimahi`, `Kabupaten Bandung`, `Kabupaten Bandung Barat`
 
 ## Jalankan
 
-JDK **17+**, Gradle wrapper 9.1.0 (JDK 17–25). Tidak perlu memasang database untuk pengembangan lokal.
+JDK **17+**. Gradle wrapper sudah disertakan.
 
 ```bash
-./gradlew run
-# Windows CMD/PowerShell: .\gradlew.bat run
-```
-
-Server: `http://localhost:8080/api/v1`. Emulator Android memakai `http://10.0.2.2:8080/api/v1`; perangkat fisik memakai IP LAN komputer. HTTP hanya untuk development; gunakan HTTPS melalui reverse proxy pada deployment.
-
-```bash
-./gradlew check          # kompilasi + pengujian HTTP, bisnis, konkurensi
-./gradlew build          # build + paket distribusi
+./gradlew run            # Windows: .\gradlew.bat run
+./gradlew test           # 54 test (H2 in-memory, migrasi yang sama)
 ./gradlew installDist    # build/install/ecoloop-backend/bin/
 ```
+
+Server: `http://localhost:8080/api/v1`. Emulator Android memakai `http://10.0.2.2:8080/api/v1`, perangkat fisik memakai IP LAN komputer. HTTP hanya untuk development; deployment publik harus lewat HTTPS.
 
 ## Environment
 
 | Variabel | Default / fungsi |
 | --- | --- |
 | `PORT` | `8080` |
-| `JDBC_DATABASE_URL` / `DB_URL` | Prioritas pertama JDBC_DATABASE_URL. Jika keduanya tidak ada: `jdbc:h2:./data/ecoloop;MODE=PostgreSQL;DATABASE_TO_UPPER=false` |
-| `DB_USER`, `DB_PASSWORD` | Kredensial DB; H2 lokal: `sa` / kosong |
-| `JWT_SECRET` | Minimal 32 karakter. Wajib di production. Development membuat secret acak per proses; token lama tidak valid sesudah restart |
+| `JDBC_DATABASE_URL` / `DB_URL` | URL database. Tanpa keduanya: H2 file `./data/ecoloop` (mode PostgreSQL). Format `postgres://user:pass@host:5432/db` juga diterima |
+| `DB_USER`, `DB_PASSWORD` | Kredensial database (mengungguli userinfo di URL) |
+| `JWT_SECRET` | Minimal 32 karakter. **Wajib** saat `APP_ENV=production`; di development dibuat acak per proses |
 | `JWT_ISSUER`, `JWT_AUDIENCE` | `ecoloop`, `ecoloop-android` |
-| `APP_ENV` | Set `production` untuk mewajibkan JWT_SECRET dan allowlist CORS eksplisit |
-| `CORS_ORIGINS` / `FRONTEND_URL` | Daftar origin dipisahkan koma. Lokal: `http://localhost:3000,http://localhost:5173` |
+| `APP_ENV` | `production` mewajibkan `JWT_SECRET` dan allowlist CORS eksplisit |
+| `CORS_ORIGINS` / `FRONTEND_URL` | Origin yang diizinkan, dipisah koma |
+| `COURIER_STAGE_SECONDS` | Lama tiap tahap kurir simulasi, default `60` |
+| `SCHEDULER` | `off` mematikan scheduler (batas waktu & kurir) |
 
-`.env.example` hanya contoh; aplikasi **tidak** otomatis memuat `.env`. Gunakan environment shell atau secret manager deployment.
+Aplikasi **tidak** membaca file `.env` sendiri; set lewat environment shell atau secret manager platform deploy. Kegagalan koneksi PostgreSQL tidak dialihkan diam-diam ke H2.
 
-Contoh PostgreSQL:
-
-```bash
-export DB_URL='jdbc:postgresql://localhost:5432/ecoloop'
-export DB_USER='ecoloop'
-export DB_PASSWORD='<password-lokal>'
-export JWT_SECRET='<secret-acak-minimal-32-karakter>'
-./gradlew run
-```
-
-URL `postgres://user:password@host:5432/ecoloop` dan `postgresql://...` juga didukung. Parameter JDBC (misalnya `sslmode=require`) dipertahankan. Environment kredensial eksplisit mengungguli userinfo URL. Kegagalan koneksi PostgreSQL **tidak** dialihkan diam-diam ke H2; fallback H2 hanya saat URL tidak dikonfigurasi.
-
-Flyway menjalankan `src/main/resources/db/migration/V1__initial_schema.sql` secara versioned sebelum server menerima trafik. Delapan tabel, foreign keys, unique constraints, CHECK berat/status, indeks, dan seed kategori tersedia. Jangan mengubah migrasi yang sudah diterapkan; tambahkan `V2__...sql` untuk evolusi schema. Timestamp internal disimpan sebagai epoch-millisecond BIGINT dan API mengembalikan ISO-8601 UTC. Berat disimpan sebagai NUMERIC(10,2), diproses menggunakan BigDecimal dan dikirim sebagai angka JSON.
+Flyway menjalankan migrasi `src/main/resources/db/migration/V1`–`V8` sebelum server menerima trafik. Jangan mengubah migrasi yang sudah diterapkan; tambahkan versi baru. Waktu disimpan sebagai epoch-millisecond dan dikirim sebagai ISO-8601 UTC. Berat `NUMERIC(10,2)` diproses dengan `BigDecimal`; uang dalam Rupiah bulat (`Long`).
 
 ## Kontrak API
 
-Semua payload JSON menggunakan camelCase. Sukses: `{"data": ...}`. Error: `{"error":{"code":"INSUFFICIENT_STOCK","message":"Stok tidak cukup"}}`.
+Payload JSON camelCase. Sukses: `{"data": ...}`. Error: `{"error":{"code":"INSUFFICIENT_STOCK","message":"Stok tidak cukup"}}`.
 
-Create mengembalikan 201; aksi/read/update 200. Validasi 400, auth 401, izin 403, resource 404, konflik stok/status/duplikasi 409, rate limit 429. Endpoint bertanda 🔒 memerlukan `Authorization: Bearer <token>`.
+Status: create 201, lainnya 200. Validasi 400, auth 401, izin 403, tidak ditemukan 404 (pesanan milik orang lain juga 404), konflik stok/status 409, rate limit 429. 🔒 = `Authorization: Bearer <token>`.
 
 | Method | Path `/api/v1` | Payload / catatan |
 | --- | --- | --- |
-| POST | `/auth/register` | `name,email,password,city,district`; return `{token,user,expiresIn}` |
-| POST | `/auth/login` | `email,password`; return `{token,user,expiresIn}` |
-| GET / PATCH 🔒 | `/me` | PATCH: `name?,city?,district?` |
-| GET | `/categories` | Empat kategori awal, unit kg |
-| GET | `/listings` | `categoryId?,district?,q?,page=1,limit=20`; data `{items,page,limit,total}`; hanya ACTIVE |
-| GET | `/listings/{id}` | Detail termasuk photos |
-| POST 🔒 | `/listings` | `categoryId,title,description,totalKg,district,photos?` |
-| PATCH 🔒 | `/listings/{id}` | Field create opsional + `status?`; hanya supplier |
-| DELETE 🔒 | `/listings/{id}` | Soft delete → INACTIVE; mengembalikan listing |
-| POST 🔒 | `/reservations` | `listingId,requestedKg`; stok belum dikurangi |
-| GET 🔒 | `/reservations` | `view=incoming` (supplier) / `outgoing` (receiver, default); termasuk transferId jika selesai |
-| POST 🔒 | `/reservations/{id}/approve` | Supplier, REQUESTED → APPROVED, tahan stok |
-| POST 🔒 | `/reservations/{id}/reject` | Supplier; REQUESTED/APPROVED → REJECTED; release stok bila perlu |
-| POST 🔒 | `/reservations/{id}/cancel` | Supplier atau receiver; REQUESTED/APPROVED → CANCELLED |
-| POST 🔒 | `/reservations/{id}/handover-token` | Receiver, APPROVED; return `{token,expiresAt}` |
-| POST 🔒 | `/reservations/{id}/complete` | Supplier; `handoverToken,actualKg`; return `{id,reservationId,actualKg,completedAt,status}` |
-| GET 🔒 | `/impact/me` | `{totalKg,transferCount,suppliedKg,receivedKg}` dari transfer COMPLETED |
-| POST 🔒 | `/transfers/{id}/feedback` | Receiver; `status`: USED (digunakan), STORED (disimpan), UNUSED (tidak terpakai). Upsert laporan terbaru |
+| POST | `/auth/register` | `name, email, password, district, city?` → `{token, user, expiresIn}` |
+| POST | `/auth/login` | `email, password` → `{token, user, expiresIn}` |
+| GET / PATCH 🔒 | `/me` | PATCH: `name?, city?, district?` |
+| GET 🔒 | `/me/balance` | `{held, available, orders[]}`; per pesanan: ditahan, cair, dikembalikan (50 terbaru) |
+| GET | `/categories` | 4 kategori, satuan kg |
+| GET | `/listings` | `q?, categoryId?, district?, page=1, limit=20` → `{items, page, limit, total}`; hanya ACTIVE |
+| GET | `/listings/{id}` | Detail listing |
+| POST 🔒 | `/listings` | `categoryId, title, description, totalKg, district, pricePerKg (100–10.000.000), minOrderKg, allowShip, allowMeetup, photos? (≤ 8 URL)` |
+| PATCH 🔒 | `/listings/{id}` | Field create opsional; hanya pemilik |
+| DELETE 🔒 | `/listings/{id}` | Menonaktifkan (status INACTIVE), riwayat tetap ada |
+| GET 🔒 | `/cart` | `{sellers[], itemCount}`, dikelompokkan per penjual |
+| PUT / DELETE 🔒 | `/cart/items/{listingId}` | PUT: `kg` |
+| POST 🔒 | `/checkouts/quote` | `items[{listingId, kg}], methods{sellerId: SHIP\|MEETUP}, shipAddress?` → harga per pesanan |
+| POST 🔒 | `/checkouts` | Sama dengan quote; header **`Idempotency-Key`** (8–64 karakter) wajib. Stok dipotong, batas bayar 30 menit |
+| GET 🔒 | `/checkouts/{id}` | Detail checkout + pesanan |
+| POST 🔒 | `/checkouts/{id}/pay` | `method: QRIS\|VA\|EWALLET, simulateOutcome: SUCCESS\|FAILED` |
+| POST 🔒 | `/checkouts/{id}/cancel` | Batal sebelum bayar, stok kembali |
+| GET 🔒 | `/orders?view=buying\|selling` | Daftar pesanan |
+| GET 🔒 | `/orders/{id}` | Detail: item, harga, status, dana, pelacakan, berat aktual |
+| POST 🔒 | `/orders/{id}/confirm` | Penjual: PAID → CONFIRMED |
+| POST 🔒 | `/orders/{id}/reject` | Penjual: PAID → CANCELLED, refund penuh |
+| POST 🔒 | `/orders/{id}/cancel` | Pembeli (PAID) atau penjual (PAID/CONFIRMED) → CANCELLED, refund penuh |
+| POST 🔒 | `/orders/{id}/ship` | Penjual, metode SHIP: CONFIRMED → SHIPPED, kurir simulasi berjalan |
+| POST 🔒 | `/orders/{id}/receive` | Pembeli: DELIVERED → COMPLETED, dana cair |
+| POST 🔒 | `/orders/{id}/handover-token` | Pembeli, metode MEETUP, CONFIRMED → `{token, expiresAt}` |
+| POST 🔒 | `/orders/{id}/handover` | Penjual: `token, items[{itemId, actualKg}]` → COMPLETED, selisih dikembalikan |
+| GET 🔒 | `/impact/me` | `{totalKg, completedOrders, soldKg, boughtKg}` dari pesanan COMPLETED |
 
-### Proyeksi data EcoLoop 2.0
-
-- Semua respons `ListingDto` (katalog, detail, create, patch, delete) menyertakan `categoryName` dari tabel kategori.
-- `ListingDto` juga menyertakan `supplierName` (nama penyedia) untuk kartu penyedia di layar detail.
-- `ReservationDto` menyertakan `listingTitle`, `categoryName`, `listingDistrict`, `supplierName`, dan `receiverName`. Reservasi COMPLETED juga menyertakan `actualKg` dan `completedAt` dari tabel transfers (field dihilangkan bila belum ada transfer), dipakai untuk riwayat di layar Dampak. Repository mengambil proyeksi melalui join listing, kategori, dan dua alias user; tidak memerlukan fetch detail per reservasi dari Android. Nilainya mengikuti data terbaru, bukan snapshot saat reservasi dibuat.
-- Proyeksi yang sama dipakai pada create, incoming/outgoing, approve, reject, cancel, serta pembacaan internal handover/complete. Respons handover tetap `{token,expiresAt}`, dan complete tetap `TransferDto`; refresh GET reservasi setelah complete untuk memperoleh proyeksi berstatus COMPLETED dan `transferId`.
-- Filter katalog harus mengirim `categoryId` berupa UUID dari GET `/categories`, misalnya `/api/v1/listings?categoryId=00000000-0000-0000-0000-000000000002`. Filter ini dapat digabung dengan `district`, `q`, `page`, dan `limit`. Nama kategori bukan ID yang valid (400); UUID yang tidak ditemukan menghasilkan daftar kosong.
-- Perubahan ini hanya menambah field respons; tidak memerlukan migrasi database. Query proyeksi user hanya memilih nama, bukan password hash atau email.
-
-### Contoh alur
+### Contoh alur (curl)
 
 ```bash
-curl -X POST http://localhost:8080/api/v1/auth/register \
-  -H 'Content-Type: application/json' \
-  -d '{"name":"Penyedia","email":"supplier@example.com","password":"password123","city":"DKI Jakarta","district":"Jakarta Selatan"}'
-
-curl -X POST http://localhost:8080/api/v1/listings \
-  -H 'Authorization: Bearer <supplier-token>' -H 'Content-Type: application/json' \
-  -d '{"categoryId":"00000000-0000-0000-0000-000000000001","title":"Kain perca bersih","description":"Non-B3 untuk kerajinan","totalKg":10.00,"district":"Jakarta Selatan","photos":[]}'
-
-# Daftarkan akun receiver berbeda, lalu gunakan token receiver:
-curl -X POST http://localhost:8080/api/v1/reservations \
-  -H 'Authorization: Bearer <receiver-token>' -H 'Content-Type: application/json' \
-  -d '{"listingId":"<listing-id>","requestedKg":4.00}'
-
-curl -X POST http://localhost:8080/api/v1/reservations/<id>/approve \
-  -H 'Authorization: Bearer <supplier-token>'
-curl -X POST http://localhost:8080/api/v1/reservations/<id>/handover-token \
-  -H 'Authorization: Bearer <receiver-token>'
-curl -X POST http://localhost:8080/api/v1/reservations/<id>/complete \
-  -H 'Authorization: Bearer <supplier-token>' -H 'Content-Type: application/json' \
-  -d '{"handoverToken":"<raw-token>","actualKg":3.80}'
+API=http://localhost:8080/api/v1
+# 1. Login penjual & pembeli, simpan token
+curl -X POST $API/auth/login -H 'Content-Type: application/json' -d '{"email":"sari@ecoloop.demo","password":"password123"}'
+# 2. Pembeli checkout satu listing dengan cara ketemu langsung
+curl -X POST $API/checkouts -H "Authorization: Bearer $BUYER" -H "Idempotency-Key: $(uuidgen)" \
+  -H 'Content-Type: application/json' -d '{"items":[{"listingId":"<id>","kg":2}],"methods":{"<sellerId>":"MEETUP"}}'
+# 3. Bayar (simulasi), penjual konfirmasi
+curl -X POST $API/checkouts/<checkoutId>/pay -H "Authorization: Bearer $BUYER" -H 'Content-Type: application/json' -d '{"method":"QRIS","simulateOutcome":"SUCCESS"}'
+curl -X POST $API/orders/<orderId>/confirm -H "Authorization: Bearer $SELLER"
+# 4. Pembeli minta token QR, penjual menyelesaikan dengan berat aktual
+curl -X POST $API/orders/<orderId>/handover-token -H "Authorization: Bearer $BUYER"
+curl -X POST $API/orders/<orderId>/handover -H "Authorization: Bearer $SELLER" -H 'Content-Type: application/json' \
+  -d '{"token":"<token>","items":[{"itemId":"<itemId>","actualKg":1.5}]}'
 ```
 
 ## Aturan bisnis dan keamanan
 
-- Satu akun bisa menjadi supplier sekaligus receiver, tetapi tidak dapat memesan listing sendiri.
-- Berat harus > 0 dan maksimal 2 desimal; limit halaman 1–100; delapan foto maksimal. API hanya menerima URL HTTP(S), tidak mengambil URL server-side. File foto diunggah lewat layanan object storage eksternal; endpoint upload multipart `/media` tidak termasuk scope implementasi ini. Validasi MIME/ukuran file harus dilakukan pada layanan upload tersebut.
-- Semua mutasi reservasi mengunci **listing lebih dahulu, lalu reservasi** dalam transaksi READ_COMMITTED. Approval, cancel, reject, perubahan stok listing, dan complete terserialisasi per listing. Stok tidak dapat menjadi negatif. Unique reservation_id pada transfer mencegah pencatatan ganda.
-- REQUESTED tidak mengurangi stok; stok diperiksa saat approval. Mengubah totalKg menghitung ulang availableKg dengan mempertahankan alokasi/transfer sebelumnya; total tidak boleh lebih kecil dari berat yang telah dialokasikan/disalurkan.
-- DELETE hanya menonaktifkan listing, bukan menghapus riwayat. Approval baru ditolak saat listing tidak ACTIVE; reservasi yang sudah APPROVED tetap bisa selesai/dibatalkan.
-- Token QR acak 256 bit, SHA-256 di database, berlaku 15 menit, sekali pakai. Menerbitkan token baru mengganti token lama. QR dibuat oleh aplikasi Android dari raw token; tidak menyimpan atau mencatat raw token pada log.
-- Berat aktual lebih kecil mengembalikan selisih; lebih besar membutuhkan stok tambahan. Kegagalan complete membatalkan seluruh transaksi termasuk penggunaan token. Replay/repeated actions mengembalikan 409 tanpa perubahan ulang.
-- Dampak memakai SQL SUM/COUNT transfer COMPLETED untuk kedua peran akun; suppliedKg dan receivedKg terpisah. Penyaluran tidak otomatis dihitung sebagai penggunaan ulang; feedback melaporkannya terpisah.
-- Password bcrypt cost 12, JWT HMAC-SHA256 24 jam, otorisasi resource dan pemeriksaan akun pada setiap request terautentikasi. Tidak ada password/hash pada DTO respons.
-- Rate limit proses lokal: 120 request/IP/menit global dan 10 request/IP/menit pada register/login. Identitas IP memakai koneksi langsung, bukan header X-Forwarded-For yang dapat dipalsukan. Di balik reverse proxy, terapkan limit per IP asli pada proxy tepercaya; multi-instance membutuhkan shared limiter di gateway.
-- Log hanya mencatat method, path, status serta audit perubahan status reservasi. Jangan menambahkan logging request body, Authorization, password atau token. Konten teks dikembalikan sebagai teks; klien wajib melakukan escaping jika dirender sebagai HTML.
-- Tidak ada refresh/revocation endpoint dalam scope ini. Batasi ukuran body/timeouts di reverse proxy untuk deployment publik.
+- **Harga hanya dihitung server.** Subtotal = harga/kg × kg (half-up). Biaya layanan 3%, minimal Rp2.000. Ongkir = tarif dasar + tarif/kg × berat dibulatkan ke atas: satu wilayah 10.000 + 2.000/kg, satu kota 15.000 + 3.000/kg, antarkota 30.000 + 5.000/kg.
+- **Konkurensi.** Setiap mutasi mengunci listing (urut id) lalu baris pesanan dalam transaksi READ_COMMITTED. Stok tidak bisa negatif. Transisi status bersyarat (`UPDATE … WHERE status = ?`), jadi aksi yang diulang mendapat 409 tanpa efek ganda.
+- **Batas waktu (scheduler tiap 30 detik, idempoten).** Belum dibayar 30 menit → EXPIRED. Belum dikonfirmasi 24 jam atau belum dipenuhi 3 hari → CANCELLED + refund. DELIVERED tanpa konfirmasi pembeli 2 hari → COMPLETED.
+- **Dana.** Ledger append-only (`SELLER_HELD`, `SELLER_AVAILABLE`, `PLATFORM_FEE`, `PLATFORM_SHIPPING`, `BUYER_REFUND`). Dana ditahan saat bayar, cair saat COMPLETED, refund lewat gateway simulasi.
+- **Serah terima.** Token acak 256 bit, disimpan sebagai SHA-256, dibandingkan constant-time, berlaku 15 menit, sekali pakai; token baru menggantikan yang lama. Berat aktual tidak boleh melebihi yang dibayar. Penjual menerima harga × berat aktual; platform menyimpan porsi biaya layanan yang sama (dibulatkan ke bawah); sisanya dikembalikan ke pembeli, dan stok yang tidak terjual kembali ke listing.
+- **Dampak.** `SUM(COALESCE(actual_kg, kg))` dari pesanan COMPLETED, dipisah terjual dan dibeli.
+- **Akun.** Password bcrypt cost 12 (hash dummy untuk email tak terdaftar agar waktu respons seragam). JWT HMAC-SHA256 24 jam. Kepemilikan resource dicek di setiap request; pengguna tidak bisa membeli listing sendiri.
+- **Rate limit.** 120 request/IP/menit global, 10 request/IP/menit untuk register/login. Di balik reverse proxy, terapkan limit per IP asli di proxy.
+- **Log.** Hanya method, path, dan status. Body request, header Authorization, password, dan token tidak pernah dicatat.
 
 ## Struktur
 
 ```text
 src/main/kotlin/com/ecoloop/
-  Application.kt
-  plugins/       # HTTP, auth, CORS, errors, pool + migrasi
-  routes/        # REST dan DTO binding
-  services/      # validasi, otorisasi dan aturan bisnis
-  repositories/  # transactional repository + Exposed Store
-  models/        # delapan tabel
-  dtos/          # kontrak JSON aman dan serializer desimal
-src/main/resources/db/migration/
-src/test/kotlin/com/ecoloop/  # HTTP E2E, konflik stok, replay, expiry, rollback
+  Application.kt   # server, wiring, scheduler
+  plugins/         # HTTP, JWT, CORS, rate limit, error, koneksi DB + Flyway
+  routes/          # REST routing
+  services/        # validasi, otorisasi, aturan bisnis, harga
+  repositories/    # akses data Exposed per area (katalog, keranjang, checkout, pembayaran, kirim, serah terima, akun)
+  payments/        # payment gateway simulasi
+  models/          # definisi tabel
+  dtos/            # kontrak JSON
+src/main/resources/db/migration/   # V1–V8
+src/test/kotlin/com/ecoloop/       # HTTP end-to-end, harga, konkurensi, batas waktu, serah terima
 ```
-
-Pengujian otomatis menggunakan H2 in-memory PostgreSQL mode dengan migrasi yang sama. Dukungan PostgreSQL memakai driver PostgreSQL + modul Flyway PostgreSQL; lakukan deployment smoke test dengan PostgreSQL nyata sebelum production. Pengujian Android fisik/UAT berada di luar backend ini.
