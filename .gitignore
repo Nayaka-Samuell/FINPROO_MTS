@@ -74,20 +74,13 @@ Thumbs.db
 ehthumbs.db
 [Dd]esktop.ini
 
-# 10. Agent & Temporary Artifacts
-.pi/
-*/.pi/
-.herdr/
+# 10. Temporary Artifacts
 tmp/
 /tmp/
 
-# 11. Private Docs & Personal Skill Files (local only)
+# 11. Local documents (reports and slides live outside the repo)
 *.pdf
 *.txt
-nayaka-master-skill.md
-*-skill.md
-.claude/
-CLAUDE.md
 
 # 12. Local source material (originals may carry EXIF; app uses resized copies)
 /FotoIlustrasi/
